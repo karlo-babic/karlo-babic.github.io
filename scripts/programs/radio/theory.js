@@ -13,6 +13,9 @@ export const clamp = (x, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, x));
 export const midiToFreq = midi => 440 * Math.pow(2, (midi - 69) / 12);
 export const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 
+/** Semitones between two pitch classes, the short way round (0-6). */
+export const pcDistance = (a, b) => Math.min(mod(a - b, 12), mod(b - a, 12));
+
 export const transposePcs = (pcs, by) => pcs.map(p => mod(p + by, 12)).sort((a, b) => a - b);
 
 /*

@@ -1,8 +1,8 @@
 /**
- * The song's mix: bus effects (reverb, delay, tone, drive, crush), their
- * automation over the song (filter sweeps, the fade-out), and how long the
- * song keeps sounding after its last note. player.js builds the audio graph
- * from this description.
+ * The song's mix: bus effects (reverb, delay, tone, drive, crush, modulation,
+ * pumping), their automation over the song (filter sweeps, the fade-out), and
+ * how long the song keeps sounding after its last note. player.js builds the
+ * audio graph from this description.
  */
 
 /** The longest drum sound (a crash) rings for this long. */
@@ -25,7 +25,32 @@ function chooseFx(rng, song) {
         tone: style.brightness < 0.25 ? rng.float(3500, 8000) : 20000,
         drive: style.grit > 0.6 ? (style.grit - 0.6) * 5 : 0,
         crush: style.era === 'chip' && style.grit > 0.75 ? rng.int(6, 8) : 0,
+        modulation: modulation(rng.fork('modulation'), style),
+        pump: pump(rng.fork('pump'), song),
     };
+}
+
+/**
+ * A modulated delay over the whole mix, { kind, depth (seconds of delay
+ * swing), rate (Hz), mix (wet share) }: tape wobble on gritty songs (slow and
+ * fully wet, so the pitch drifts), or chorus on spacious ones (faster and half
+ * wet: a shimmer).
+ */
+function modulation(rng, style) {
+    if (rng.chance(0.35 * style.grit)) return { kind: 'wobble', depth: rng.float(0.0006, 0.0018), rate: rng.float(0.3, 1), mix: 1 };
+    if (rng.chance(0.4 * style.space)) return { kind: 'chorus', depth: rng.float(0.0015, 0.004), rate: rng.float(0.5, 1.5), mix: rng.float(0.35, 0.55) };
+    return null;
+}
+
+/**
+ * Sidechain pumping: everything but the percussion ducks under each kick and
+ * swells back within the beat. For energetic, sequenced music with a kick.
+ */
+function pump(rng, song) {
+    const { style } = song;
+    const kick = song.parts.some(p => p.events.some(e => e.drum === 'kick'));
+    if (!kick || !rng.chance(style.energy * (1 - style.feel))) return null;
+    return { depth: rng.float(0.3, 0.7), release: rng.float(0.5, 0.9) * song.stepDur * song.meter.pulse };
 }
 
 /** Song-bus filter sweeps (builds, breaks, filtered intros) and the fade-out. */

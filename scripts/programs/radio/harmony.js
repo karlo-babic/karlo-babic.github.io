@@ -4,10 +4,12 @@
  *
  * Several unrelated harmonic languages are available (functional cadences,
  * modal vamps, pedal points, root walks, stepwise lines, circle of fifths,
- * chromatic planing, 12-bar blues); none is a default. Complex songs then
- * colour a few chords from outside the key (see colour()).
+ * chromatic planing, 12-bar blues); none is a default. Each progression
+ * then passes through a few shaping steps: chromatic colour (complex songs),
+ * inversions and passing chords (songs that develop rather than loop), and
+ * the whole timeline through pushes (chord changes arriving early).
  */
-import { mod, makeChord, transposeChord, transposePcs, consonance, alterScale } from './theory.js';
+import { mod, pcDistance, makeChord, transposeChord, transposePcs, consonance, alterScale } from './theory.js';
 
 /** Chord built by stacking scale degrees (step 2 = thirds, step 3 = fourths). */
 export function degreeChord(key, degree, { size = 3, step = 2 } = {}) {
@@ -178,6 +180,59 @@ function colour(rng, key, chords, opts, amount) {
     return out;
 }
 
+/**
+ * Inversions for a bass line that moves by step: a chord whose root leaps
+ * from the previous bass, but which has another tone a step away, may go
+ * over that tone (C G/B Am instead of C G Am). Pedal basses stay.
+ */
+function invert(rng, chords, amount) {
+    const out = chords.slice();
+    for (let i = 1; i < out.length; i++) {
+        const chord = out[i];
+        const prev = out[i - 1].bass;
+        if (chord.bass !== chord.root || pcDistance(chord.root, prev) <= 2 || !rng.chance(amount)) continue;
+        const near = chord.pcs.filter(p => p !== chord.root && pcDistance(p, prev) > 0 && pcDistance(p, prev) <= 2);
+        if (near.length) out[i] = { ...chord, bass: rng.pick(near), inverted: true };
+    }
+    return out;
+}
+
+/** The scale note between two bass notes a third apart (the short way round), or null. */
+function passingNote(key, from, to) {
+    const up = mod(to - from, 12);
+    const dir = up <= 6 ? 1 : -1;
+    const gap = dir > 0 ? up : 12 - up;
+    if (gap < 3 || gap > 4) return null;
+    for (let d = 1; d < gap; d++) {
+        const pc = mod(from + dir * d, 12);
+        if (key.pcs.includes(pc)) return pc;
+    }
+    return null;
+}
+
+/** A stable chord of the key over the bass note `pc`, preferring root position, then first inversion. */
+function chordOver(key, pc, opts) {
+    const candidates = key.scale.pcs.map((_, d) => degreeChord(key, d, opts))
+        .filter(c => c.pcs.includes(pc) && consonance(c) >= 0.7)
+        .map(c => ({ c, rank: c.tones.findIndex(t => mod(c.root + t, 12) === pc) }))
+        .sort((a, b) => a.rank - b.rank);
+    return candidates.length ? { ...candidates[0].c, bass: pc, passing: true } : null;
+}
+
+/**
+ * Passing chords: where the bass leaps a third to the next chord (the
+ * progression loops), the chord gives the second half of its time to a chord
+ * over the scale note in between (C G/B Am, C Dm E).
+ */
+function passing(rng, key, prog, opts, amount) {
+    return prog.flatMap((entry, i) => {
+        const next = prog[(i + 1) % prog.length];
+        const pc = entry.bars >= 1 ? passingNote(key, entry.chord.bass, next.chord.bass) : null;
+        const chord = pc !== null && rng.chance(amount) ? chordOver(key, pc, opts) : null;
+        return chord ? [{ chord: entry.chord, bars: entry.bars / 2 }, { chord, bars: entry.bars / 2 }] : [entry];
+    });
+}
+
 function methodWeights(style, key, meter) {
     const diatonic = key.scale.pcs.length === 7;
     const bluesy = key.scale.pcs.includes(7) && key.scale.pcs.includes(10) && ['4/4', '12/8'].includes(meter.name);
@@ -214,10 +269,15 @@ function progression(rng, song, method) {
     const { cycle, barsPerChord, size, step } = song.plan;
     const count = method === 'blues' ? 12 : Math.max(1, Math.round(cycle / barsPerChord));
     const bars = method === 'blues' ? 1 : barsPerChord;
+    const { key, style } = song;
     const opts = { size, step };
-    const chords = GENERATORS[method](rng, song.key, count, opts);
-    const amount = CHROMATIC.has(method) ? 0 : 0.3 * song.style.complexity;
-    return colour(rng.fork('colour'), song.key, chords, opts, amount).map(chord => ({ chord, bars }));
+    const tonal = !CHROMATIC.has(method);
+    // How composed (rather than looped) the bass line is.
+    const flow = tonal ? 1 - style.repetition : 0;
+    let chords = GENERATORS[method](rng, key, count, opts);
+    chords = colour(rng.fork('colour'), key, chords, opts, tonal ? 0.3 * style.complexity : 0);
+    chords = invert(rng.fork('invert'), chords, 0.6 * flow);
+    return passing(rng.fork('passing'), key, chords.map(chord => ({ chord, bars })), opts, 0.6 * flow);
 }
 
 /** The whole song's chord timeline. Also sets section.transpose. */
@@ -274,7 +334,33 @@ export function buildTimeline(rng, song) {
         cut(lastBar);
     }
     regions.push({ at: lastBar, len: meter.steps, chord: home });
+    anticipate(rng.fork('push'), song, regions);
     return regions;
+}
+
+/**
+ * Pushes: in materials that have them, chord changes arrive an eighth (or a
+ * sixteenth) early, as in pop, funk and latin music. A pushed region starts
+ * early and records by how much (region.push), so the harmony parts can move
+ * their downbeat notes with it (cuts.js). The final chord keeps its downbeat.
+ */
+function anticipate(rng, song, regions) {
+    const { sections, style } = song;
+    const chance = 0.1 + 0.5 * style.complexity * style.energy;
+    const pushOf = {};
+    for (const s of sections) {
+        const r = rng.fork(s.material);
+        pushOf[s.material] ??= r.chance(chance) ? (song.fine ? r.pick([1, 2, 2]) : 2) : 0;
+    }
+    for (let i = 1; i < regions.length - 1; i++) {
+        const region = regions[i];
+        const push = pushOf[sections.find(s => region.at < s.end).material];
+        if (!push || regions[i - 1].len <= push) continue;
+        region.at -= push;
+        region.len += push;
+        region.push = push;
+        regions[i - 1].len -= push;
+    }
 }
 
 export function chordAt(regions, step) {

@@ -1,7 +1,8 @@
 /**
  * Plays composed songs. Each song gets a Deck: its own mixer (part buses,
- * reverb, delay, tone filter, fades) mounted at an absolute audio-clock start
- * time. Decks overlap only while one song's tail rings into the next.
+ * reverb, delay, tone filter, modulation, pumping, fades) mounted at an
+ * absolute audio-clock start time. Decks overlap only while one song's tail
+ * rings into the next.
  */
 import { Synth } from './synth.js';
 
@@ -41,7 +42,10 @@ export class Player {
         const g = deck.mixer.level.gain;
         g.cancelScheduledValues(when);
         g.setTargetAtTime(0, when, 0.05);
-        setTimeout(() => deck.mixer.nodes.forEach(n => n.disconnect()), Math.max(0, (when - this.ctx.currentTime) * 1000) + 500);
+        setTimeout(() => {
+            deck.mixer.sources.forEach(s => s.stop());
+            deck.mixer.nodes.forEach(n => n.disconnect());
+        }, Math.max(0, (when - this.ctx.currentTime) * 1000) + 500);
     }
 
     /** Schedule every event of the deck that starts before `horizon`. */
@@ -59,8 +63,15 @@ export class Player {
         const bus = deck.mixer.buses[ev.part];
         if (ev.drum) this.synth.drum(deck.song.kit, ev.drum, bus, t, ev.vel);
         else this.synth.note(part.patch, bus, t, ev.d, ev.midi, ev.vel, ev.slide);
+        if (ev.drum === 'kick' && deck.mixer.duck) this.pump(deck.mixer.duck.gain, deck.song.fx.pump, t);
         this.heard.push({ t, part: part.name, role: part.role, midi: ev.midi, drum: ev.drum, vel: ev.vel });
         if (this.heard.length > 4000) this.heard.splice(0, 2000);
+    }
+
+    /** Sidechain pumping: duck fast at a kick, then swell back. */
+    pump(gain, { depth, release }, t) {
+        gain.setTargetAtTime(1 - depth, t, 0.004);
+        gain.setTargetAtTime(1, t + 0.02, release / 3);
     }
 
     /** Hand every heard event up to `time` to `fn`. */
@@ -74,6 +85,7 @@ export class Player {
         const ctx = this.ctx;
         const { fx } = song;
         const nodes = [];
+        const sources = []; // oscillators that run for the whole deck
         const node = n => { nodes.push(n); return n; };
 
         const input = node(ctx.createGain());
@@ -90,6 +102,7 @@ export class Player {
             last.connect(shaper);
             last = shaper;
         }
+        if (fx.modulation) last = this.modulate(last, fx.modulation, node, sources);
         last.connect(level).connect(this.out);
 
         const verb = node(ctx.createConvolver());
@@ -113,6 +126,10 @@ export class Player {
             damp.connect(ret).connect(tone);
         }
 
+        // Everything but the percussion passes through the pump.
+        const duck = fx.pump ? node(ctx.createGain()) : null;
+        if (duck) duck.connect(input);
+
         const buses = song.parts.map(part => {
             const bus = node(ctx.createGain());
             bus.gain.value = part.gain;
@@ -133,7 +150,7 @@ export class Player {
             }
             const pan = node(ctx.createStereoPanner());
             pan.pan.value = part.pan;
-            head.connect(pan).connect(input);
+            head.connect(pan).connect(duck && part.role !== 'rhythm' ? duck : input);
             const send = (target, amount) => {
                 if (!target || !amount) return;
                 const g = node(ctx.createGain());
@@ -145,7 +162,32 @@ export class Player {
             return bus;
         });
 
-        return { nodes, buses, tone, level };
+        return { nodes, sources, buses, tone, level, duck };
+    }
+
+    /** A delay line swung by an LFO, mixed with the dry signal (chorus) or alone (wobble). Returns the output. */
+    modulate(input, { depth, rate, mix }, node, sources) {
+        const ctx = this.ctx;
+        const delay = node(ctx.createDelay(0.05));
+        delay.delayTime.value = depth + 0.005;
+        const lfo = node(ctx.createOscillator());
+        lfo.frequency.value = rate;
+        const swing = node(ctx.createGain());
+        swing.gain.value = depth;
+        lfo.connect(swing).connect(delay.delayTime);
+        lfo.start();
+        sources.push(lfo);
+
+        const out = node(ctx.createGain());
+        const wet = node(ctx.createGain());
+        wet.gain.value = mix;
+        input.connect(delay).connect(wet).connect(out);
+        if (mix < 1) {
+            const dry = node(ctx.createGain());
+            dry.gain.value = 1 - mix;
+            input.connect(dry).connect(out);
+        }
+        return out;
     }
 
     /** Apply the song's automation curves from `now` onwards. */

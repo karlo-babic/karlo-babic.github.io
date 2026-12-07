@@ -62,6 +62,20 @@ export function pickMeter(rng, style) {
     }
 }
 
+/**
+ * A cycle that runs against the bar: a short meter (one to three pulses of 2
+ * or 3 eighths) that neither divides the bar nor spans whole bars, so a
+ * pattern built on it drifts across the barline and realigns only every few
+ * bars: 3 against 4, 5 against 4, 3/4 against 4/4...
+ */
+export function pickCycle(rng, meter) {
+    for (;;) {
+        const groups = Array.from({ length: rng.int(1, 3) }, () => rng.pick([4, 6]));
+        const steps = groups.reduce((a, b) => a + b, 0);
+        if (meter.steps % steps && steps % meter.steps && steps < 2 * meter.steps) return buildMeter(groups);
+    }
+}
+
 /** Euclidean rhythm: `pulses` onsets spread as evenly as possible over `steps`. */
 export function euclid(steps, pulses, rotate = 0) {
     const pattern = new Array(steps).fill(0);

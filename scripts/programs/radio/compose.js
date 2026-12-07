@@ -4,12 +4,12 @@
  *
  * Pipeline: style -> meter, key, harmonic plan, tempo -> form (fitted to the
  * slot) -> chord timeline -> ensemble -> arrangement -> ending kind -> parts
- * -> ending -> mix (mix.js) -> performance (perform.js): a flat, time-sorted
- * event list in seconds.
+ * -> cuts (cuts.js: pushes, stops, ending) -> mix (mix.js) -> performance
+ * (perform.js): a flat, time-sorted event list in seconds.
  */
 import { Rng, hash } from './rng.js';
 import { SLOT_SECONDS } from './clock.js';
-import { mod, clamp, snap, NOTE_NAMES, pickKey } from './theory.js';
+import { mod, clamp, NOTE_NAMES, pickKey } from './theory.js';
 import { pickMeter } from './meter.js';
 import { sampleStyle, pickTempo } from './style.js';
 import { planForm } from './form.js';
@@ -17,6 +17,7 @@ import { planHarmony, buildTimeline, chordAt, regionsIn } from './harmony.js';
 import { arrange } from './arrange.js';
 import { chooseEnsemble, placeRegisters } from './parts/index.js';
 import { makePatch, makeKit } from './sounds.js';
+import { cut } from './cuts.js';
 import { mix, ringOut } from './mix.js';
 import { perform } from './perform.js';
 
@@ -49,6 +50,8 @@ export function compose(id) {
         form: form.name, phrase: form.phrase, sections: form.sections,
         bars, steps, stepDur, swing, swingUnit,
         bpm: 60 / (stepDur * meter.pulse),
+        /** Sixteenths are slow enough to be heard as distinct notes. */
+        fine: stepDur >= 0.08,
         shared: {},
     };
     // Swing warps time inside each pair of swing units: the first half stretches, the second shrinks.
@@ -60,12 +63,12 @@ export function compose(id) {
         const warped = x < swingUnit ? x * (1 + swing) : long + (x - swingUnit) * (1 - swing);
         return (step - x + warped) * stepDur;
     };
+    song.chords = buildTimeline(rng.fork('harmony'), song);
     /** What is going on `seconds` into the song: { step, chord, section } (swing ignored). */
     song.at = seconds => {
         const step = clamp(Math.floor(seconds / stepDur), 0, steps - 1);
         return { step, chord: chordAt(song.chords, step), section: song.sections.find(s => step < s.end) };
     };
-    song.chords = buildTimeline(rng.fork('harmony'), song);
     song.kit = makeKit(rng.fork('kit'), style);
 
     const defs = chooseEnsemble(rng.fork('ensemble'), style);
@@ -90,8 +93,8 @@ export function compose(id) {
         if (sound !== 'kit') part.patch = makePatch(prng.fork('sound'), sound, style);
     }
 
-    applyEnding(song);
-    Object.assign(song, mix(rng, song));
+    Object.assign(song, cut(rng.fork('cuts'), song));
+    Object.assign(song, mix(rng.fork('mix'), song));
     song.events = perform(rng.fork('perform'), song);
     song.ringOut = ringOut(song);
     song.hue = rng.fork('look').int(0, 359);
@@ -115,8 +118,7 @@ function context(song, part, rng) {
         shared: song.shared,
         /** Shortest comfortable note, in steps. */
         minLen: Math.max(1, Math.ceil(0.1 / song.stepDur)),
-        /** Sixteenths are slow enough to be heard as distinct notes. */
-        fine: song.stepDur >= 0.08,
+        fine: song.fine,
         /** Every bar of a section: { b, bar0 } (index within the section, first step). */
         bars: section => Array.from({ length: section.bars }, (_, b) => ({ b, bar0: section.start + b * song.meter.steps })),
         chordAt: step => chordAt(song.chords, step),
@@ -138,36 +140,19 @@ function context(song, part, rng) {
     };
 }
 
-/**
- * A final hit or a held final chord (a fade needs nothing here): nothing starts
- * after the last downbeat, and everything sounding there is cut short (hit)
- * or held (ring). A pitched part still playing into the last bar, but not on
- * its downbeat, moves its last onset there, so melodies land instead of stopping.
- */
-function applyEnding(song) {
-    if (song.ending === 'fade') return;
-    const lastBar = song.steps - song.meter.steps;
-    const home = chordAt(song.chords, lastBar);
-    const len = song.ending === 'hit' ? song.meter.pulse * 2 : song.meter.steps;
-    for (const part of song.parts) {
-        const late = part.events.filter(e => e.at > lastBar && !e.drum);
-        part.events = part.events.filter(e => e.at <= lastBar);
-        if (late.length && !part.events.some(e => e.at === lastBar)) {
-            const lastAt = Math.max(...late.map(e => e.at));
-            part.events.push(...late.filter(e => e.at === lastAt).map(e => ({ ...e, at: lastBar, midi: snap(e.midi, home.pcs) })));
-        }
-        for (const e of part.events) {
-            if (e.drum) continue;
-            if (e.at === lastBar) e.len = len;
-            else if (e.at + e.len > lastBar) e.len = lastBar - e.at;
-        }
-    }
-}
-
 function describe(song) {
-    const colours = [...new Set(song.chords.map(r => r.chord.colour).filter(Boolean))];
+    const { chords, fx } = song;
+    const tags = list => [...new Set(list.filter(Boolean))].join(', ');
+    const harmony = tags([
+        ...chords.map(r => r.chord.colour),
+        chords.some(r => r.chord.passing) && 'passing',
+        chords.some(r => r.chord.inverted) && 'inversions',
+        chords.some(r => r.push) && 'pushed',
+    ]);
+    const effects = tags([fx.delay && 'delay', fx.pump && 'pump', fx.modulation?.kind, fx.drive && 'drive', fx.crush && 'crush']);
     const parts = song.parts.map(p => `${p.name}${p.label ? `:${p.label}` : ''}${p.patch ? `(${p.patch.family})` : ''}`);
     return `#${song.id} · ${NOTE_NAMES[song.key.root]} ${song.key.scale.name} · ${song.meter.name} @ ${Math.round(song.bpm)}`
         + `${song.swing ? ' swing' : ''} · ${song.form} (${song.sections.map(s => s.material + s.bars).join(' ')})`
-        + ` · ${song.plan.method} harmony${colours.length ? ` (${colours.join(', ')})` : ''} · ${song.style.era} · ${parts.join(', ')} · ending: ${song.ending}`;
+        + ` · ${song.plan.method} harmony${harmony ? ` (${harmony})` : ''} · ${song.style.era}${effects ? ` (${effects})` : ''}`
+        + ` · ${parts.join(', ')}${song.stops.length ? ` · stops: ${tags(song.stops)}` : ''} · ending: ${song.ending}`;
 }

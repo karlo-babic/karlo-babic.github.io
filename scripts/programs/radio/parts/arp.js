@@ -1,8 +1,10 @@
 /**
  * Arpeggios and broken chords: the chord's notes in a fixed order (up, down,
- * up-down, a shuffled order, Alberti, pinky) at a fixed rate.
+ * up-down, a shuffled order, Alberti, pinky) at a fixed rate. Accents fall
+ * on the bar's strong beats, or on those of a cycle against the bar.
  */
 import { voiceChord } from '../theory.js';
+import { pickCycle } from '../meter.js';
 
 /** Note orders: each turns a voiced chord (low to high) into the sequence that cycles. */
 const ORDERS = {
@@ -36,6 +38,8 @@ export default {
         const sound = rng.chance(0.4) ? rng.pick(['pluck', 'lead', 'bell']) : undefined;
         const perm = rng.shuffle([0, 1, 2, 3, 4, 5, 6, 7]);
         const { order } = ORDERS[name];
+        const cycle = rng.chance(0.1 + 0.3 * style.complexity) ? pickCycle(rng.fork('cycle'), meter) : null;
+        const frame = cycle ?? meter; // whose strong beats are accented
 
         const events = [];
         let prev = null;
@@ -47,11 +51,11 @@ export default {
                 const seq = order(octaves === 2 ? [...base, ...base.map(m => m + 12)] : base, perm);
                 for (let i = Math.ceil(reg.at / step); i * step < reg.at + reg.len; i++) {
                     const at = i * step;
-                    const accent = meter.accent[Math.floor(at) % meter.steps] >= 0.65 && Number.isInteger(at);
+                    const accent = Number.isInteger(at) && frame.accent[(at - section.start) % frame.steps] >= 0.65;
                     events.push({ at, len: step * gate, midi: seq[i % seq.length], vel: ctx.loudness(level) * (accent ? 1 : 0.8) });
                 }
             }
         }
-        return { events, sound, label: `${name}@${Math.round(rate * 100) / 100}` };
+        return { events, sound, label: `${name}@${Math.round(rate * 100) / 100}${cycle ? ` in ${cycle.name}` : ''}` };
     },
 };
