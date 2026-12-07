@@ -8,6 +8,9 @@
 /** The longest drum sound (a crash) rings for this long. */
 const KIT_RING = 3.5;
 
+/** Share of the song a fade-out ending takes. */
+const FADE = 0.12;
+
 export function mix(rng, song) {
     const fx = chooseFx(rng.fork('fx'), song);
     const automation = automate(rng.fork('automation'), song, fx);
@@ -68,7 +71,7 @@ function automate(rng, song, fx) {
     const gain = [[0, 1]];
     if (song.ending === 'fade') {
         const last = song.sections[song.sections.length - 1];
-        gain.push([Math.max(T(last.start), song.duration - 14), 1], [song.duration, 0]);
+        gain.push([Math.max(T(last.start), song.duration * (1 - FADE)), 1], [song.duration, 0]);
     }
     return { tone: tone.sort((x, y) => x[0] - y[0]), gain };
 }

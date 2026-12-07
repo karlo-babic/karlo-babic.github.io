@@ -13,7 +13,7 @@ import { mod } from './theory.js';
 /** Sound worlds: a song's instruments mostly come from one of these. */
 export const ERAS = ['chip', 'analog', 'fm', 'organic'];
 
-const BLOCK = 8; // songs, i.e. 16 minutes of broadcast
+const BLOCK = 8; // songs
 
 export function sampleStyle(id) {
     const block = Math.floor(id / BLOCK);

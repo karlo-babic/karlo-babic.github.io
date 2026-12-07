@@ -7,7 +7,7 @@
  */
 
 export const EPOCH = 1773593949000;
-export const SLOT_SECONDS = 120;
+export const SLOT_SECONDS = 60;
 
 export class StationClock {
     /** startId: replay that song from now on instead of following the broadcast. */
