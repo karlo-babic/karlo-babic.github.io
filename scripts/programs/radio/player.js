@@ -1,6 +1,6 @@
 /**
  * Plays composed songs. Each song gets a Deck: its own mixer (part buses,
- * reverb, delay, tone filter, modulation, pumping, trim, fades) mounted at an
+ * reverb, delay, tone filter, insert effects, pumping, trim, fades) mounted at an
  * absolute audio-clock start time. Decks overlap only while one song's tail
  * rings into the next.
  */
@@ -95,14 +95,27 @@ export class Player {
         tone.frequency.value = fx.tone;
         const level = node(ctx.createGain());
         input.connect(tone);
+        const tools = {
+            ctx, node,
+            /** A running oscillator scaled to ±amount, for modulating a parameter. */
+            lfo: (rate, amount, shape = 'sine') => {
+                const osc = node(ctx.createOscillator());
+                osc.type = shape;
+                osc.frequency.value = rate;
+                const scale = node(ctx.createGain());
+                scale.gain.value = amount;
+                osc.connect(scale);
+                osc.start();
+                sources.push(osc);
+                return scale;
+            },
+        };
         let last = tone;
-        if (fx.drive || fx.crush) {
-            const shaper = node(ctx.createWaveShaper());
-            shaper.curve = shapeCurve(fx.drive, fx.crush);
-            last.connect(shaper);
-            last = shaper;
+        for (const insert of fx.inserts) {
+            const { input: into, output } = INSERTS[insert.type](insert, tools);
+            last.connect(into);
+            last = output;
         }
-        if (fx.modulation) last = this.modulate(last, fx.modulation, node, sources);
         const trim = node(ctx.createGain());
         trim.gain.value = fx.trim;
         last.connect(trim).connect(level).connect(this.out);
@@ -167,31 +180,6 @@ export class Player {
         return { nodes, sources, buses, tone, level, duck };
     }
 
-    /** A delay line swung by an LFO, mixed with the dry signal (chorus) or alone (wobble). Returns the output. */
-    modulate(input, { depth, rate, mix }, node, sources) {
-        const ctx = this.ctx;
-        const delay = node(ctx.createDelay(0.05));
-        delay.delayTime.value = depth + 0.005;
-        const lfo = node(ctx.createOscillator());
-        lfo.frequency.value = rate;
-        const swing = node(ctx.createGain());
-        swing.gain.value = depth;
-        lfo.connect(swing).connect(delay.delayTime);
-        lfo.start();
-        sources.push(lfo);
-
-        const out = node(ctx.createGain());
-        const wet = node(ctx.createGain());
-        wet.gain.value = mix;
-        input.connect(delay).connect(wet).connect(out);
-        if (mix < 1) {
-            const dry = node(ctx.createGain());
-            dry.gain.value = 1 - mix;
-            input.connect(dry).connect(out);
-        }
-        return out;
-    }
-
     /** Apply the song's automation curves from `now` onwards. */
     automate(deck, now) {
         const { start, song, mixer } = deck;
@@ -209,6 +197,67 @@ export class Player {
         apply(mixer.tone.frequency, song.automation.tone, true);
         apply(mixer.level.gain, song.automation.gain, false);
     }
+}
+
+/**
+ * Builders for the insert effects (mix.js): (settings, tools) -> { input,
+ * output }, where tools are { ctx, node (registers a node of the deck), lfo }.
+ */
+const INSERTS = {
+    drive: ({ amount }, t) => shaper(t, shapeCurve(amount, 0)),
+    crush: ({ bits }, t) => shaper(t, shapeCurve(0, bits)),
+    wobble: swungDelay,
+    chorus: swungDelay,
+    phaser({ rate, base, depth, stages, mix }, t) {
+        const input = t.node(t.ctx.createGain());
+        const sweep = t.lfo(rate, base * depth);
+        let last = input;
+        for (let i = 0; i < stages; i++) {
+            const pass = t.node(t.ctx.createBiquadFilter());
+            pass.type = 'allpass';
+            pass.frequency.value = base;
+            sweep.connect(pass.frequency);
+            last.connect(pass);
+            last = pass;
+        }
+        return { input, output: blend(t, input, last, mix) };
+    },
+    tremolo({ rate, depth, shape }, t) {
+        const amp = t.node(t.ctx.createGain());
+        amp.gain.value = 1 - depth / 2;
+        t.lfo(rate, depth / 2, shape).connect(amp.gain);
+        return { input: amp, output: amp };
+    },
+};
+
+function shaper(t, curve) {
+    const node = t.node(t.ctx.createWaveShaper());
+    node.curve = curve;
+    return { input: node, output: node };
+}
+
+/** A delay line swung by an LFO, alone (wobble: the pitch drifts) or with the dry sound (chorus). */
+function swungDelay({ depth, rate, mix }, t) {
+    const input = t.node(t.ctx.createGain());
+    const delay = t.node(t.ctx.createDelay(0.05));
+    delay.delayTime.value = depth + 0.005;
+    t.lfo(rate, depth).connect(delay.delayTime);
+    input.connect(delay);
+    return { input, output: blend(t, input, delay, mix) };
+}
+
+/** `wet` at share `mix`, plus the `dry` sound for the rest. */
+function blend(t, dry, wet, mix) {
+    const out = t.node(t.ctx.createGain());
+    const w = t.node(t.ctx.createGain());
+    w.gain.value = mix;
+    wet.connect(w).connect(out);
+    if (mix < 1) {
+        const d = t.node(t.ctx.createGain());
+        d.gain.value = 1 - mix;
+        dry.connect(d).connect(out);
+    }
+    return out;
 }
 
 function valueAt(points, x, exp) {

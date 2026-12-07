@@ -1,11 +1,13 @@
 /**
- * The song's mix: bus effects (reverb, delay, tone, drive, crush, modulation,
- * pumping, a loudness trim), their automation over the song (filter sweeps,
- * the fade-out), and how long the song keeps sounding after its last note.
- * player.js builds the audio graph from this description.
+ * The song's mix: reverb and delay sends, a tone filter, a chain of insert
+ * effects, sidechain pumping and a loudness trim; their automation over the
+ * song (filter sweeps, the fade-out); and how long the song keeps sounding
+ * after its last note. player.js builds the audio graph from this
+ * description.
  */
 import { clamp } from './theory.js';
 import { WORLDS } from './worlds.js';
+import { bias } from './types.js';
 
 /** Share of the song a fade-out ending takes. */
 const FADE = 0.12;
@@ -28,9 +30,7 @@ function chooseFx(rng, song) {
         delay: style.space > 0.35 && rng.chance(0.65) && delayTime < 1.5
             ? { time: delayTime, feedback: rng.float(0.2, 0.5), tone: rng.float(1500, 5000) } : null,
         tone: style.brightness < 0.25 ? rng.float(3500, 8000) : 20000,
-        drive: style.grit > 0.6 ? (style.grit - 0.6) * 5 : 0,
-        crush: WORLDS[style.world].lofi && style.grit > 0.75 ? rng.int(6, 8) : 0,
-        modulation: modulation(rng.fork('modulation'), style),
+        inserts: inserts(rng.fork('inserts'), song),
         pump: pump(rng.fork('pump'), song),
         trim: trim(song),
     };
@@ -56,15 +56,50 @@ function trim(song) {
 }
 
 /**
- * A modulated delay over the whole mix, { kind, depth (seconds of delay
- * swing), rate (Hz), mix (wet share) }: tape wobble on gritty songs (slow and
- * fully wet, so the pitch drifts), or chorus on spacious ones (faster and half
- * wet: a shimmer).
+ * Insert effects on the song bus, in chain order: how likely each is for a
+ * song (times the song type's factor, types.js 'fx'), and its settings.
+ * player.js has a builder for each type.
  */
-function modulation(rng, style) {
-    if (rng.chance(0.35 * style.grit)) return { kind: 'wobble', depth: rng.float(0.0006, 0.0018), rate: rng.float(0.3, 1), mix: 1 };
-    if (rng.chance(0.4 * style.space)) return { kind: 'chorus', depth: rng.float(0.0015, 0.004), rate: rng.float(0.5, 1.5), mix: rng.float(0.35, 0.55) };
-    return null;
+const INSERTS = {
+    /** Soft saturation, harder the grittier the song. { amount } */
+    drive: {
+        likely: s => (s.style.grit > 0.6 ? 1 : 0),
+        make: (rng, s) => ({ amount: (s.style.grit - 0.6) * 5 }),
+    },
+    /** Bit reduction, for lo-fi worlds. { bits } */
+    crush: {
+        likely: s => (WORLDS[s.style.world].lofi && s.style.grit > 0.75 ? 1 : 0),
+        make: rng => ({ bits: rng.int(6, 8) }),
+    },
+    /** Tape wobble: a slowly swung delay, fully wet, so the pitch drifts. { depth (s), rate (Hz), mix } */
+    wobble: {
+        likely: s => 0.35 * s.style.grit,
+        make: rng => ({ depth: rng.float(0.0006, 0.0018), rate: rng.float(0.3, 1), mix: 1 }),
+    },
+    /** Chorus: a faster swung delay mixed with the dry sound, a shimmer. { depth (s), rate (Hz), mix } */
+    chorus: {
+        likely: s => 0.4 * s.style.space,
+        make: rng => ({ depth: rng.float(0.0015, 0.004), rate: rng.float(0.5, 1.5), mix: rng.float(0.35, 0.55) }),
+    },
+    /** Phaser: notches sweeping slowly through the sound. { rate (Hz), base (Hz), depth (share of base), stages, mix } */
+    phaser: {
+        likely: s => 0.25 * s.style.exotic,
+        make: rng => ({ rate: rng.float(0.1, 0.6), base: rng.float(300, 1200), depth: rng.float(0.5, 0.9), stages: rng.pick([4, 6]), mix: 0.5 }),
+    },
+    /** Tremolo in time with the beat; a square shape chops the sound (a gate). { rate (Hz), depth, shape } */
+    tremolo: {
+        likely: s => 0.25 * s.style.repetition,
+        make: (rng, s) => ({ rate: rng.pick([0.5, 1, 2]) / (s.stepDur * s.meter.pulse), depth: rng.float(0.3, 0.8), shape: rng.pick(['sine', 'triangle', 'square']) }),
+    },
+};
+
+/** The song's insert chain: [{ type, ...settings }] in chain order. */
+function inserts(rng, song) {
+    const factors = bias(song.style, 'fx');
+    return Object.entries(INSERTS).flatMap(([type, insert]) => {
+        const r = rng.fork(type);
+        return r.chance(Math.min(1, insert.likely(song) * (factors[type] ?? 1))) ? [{ type, ...insert.make(r, song) }] : [];
+    });
 }
 
 /**

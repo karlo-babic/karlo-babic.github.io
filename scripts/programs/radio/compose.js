@@ -151,7 +151,7 @@ function describe(song) {
         chords.some(r => r.chord.inverted) && 'inversions',
         chords.some(r => r.push) && 'pushed',
     ]);
-    const effects = tags([fx.delay && 'delay', fx.pump && 'pump', fx.modulation?.kind, fx.drive && 'drive', fx.crush && 'crush']);
+    const effects = tags([fx.delay && 'delay', fx.pump && 'pump', ...fx.inserts.map(i => i.type)]);
     const parts = song.parts.map(p => `${p.name}${p.label ? `:${p.label}` : ''}(${p.patch?.family ?? song.kit.family})`);
     return `#${song.id} · ${song.style.type} · ${NOTE_NAMES[song.key.root]} ${song.key.scale.name} · ${song.meter.name} @ ${Math.round(song.bpm)}${song.tempo.map(t => ` ${t}`).join('')}`
         + `${song.swing ? ' swing' : ''} · ${song.sections.map(s => `${s.role}:${s.material}${s.bars}`).join(' ')}`

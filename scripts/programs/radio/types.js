@@ -12,6 +12,7 @@
  *   harmony  harmonic methods (harmony.js)
  *   part     parts joining the ensemble (parts/)
  *   tempo    tempo changes (timing.js)
+ *   fx       insert effects (mix.js)
  *   <part>   that part's idioms, by the part's name (counter: { canon })
  *
  * A new type is an entry here; a new kind of choice is one bias() lookup

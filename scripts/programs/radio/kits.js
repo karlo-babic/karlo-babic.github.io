@@ -144,7 +144,7 @@ export function makeKit(rng, { palette, style }) {
     const borrowed = new Set();
     const character = Object.fromEntries(Object.entries(own).map(([group, settings]) => {
         if (group === 'tone' || !rng.chance(0.2)) return [group, settings];
-        const other = rng.pick(Object.keys(KITS));
+        const other = rng.pick(Object.keys(KITS).filter(k => k !== family));
         const theirs = KITS[other](rng.fork(other))[group];
         if (!theirs) return [group, settings];
         borrowed.add(other);
