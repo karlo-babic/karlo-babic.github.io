@@ -15,6 +15,7 @@ export default {
     lowEnd: true,
     sitsOutBreaks: true,
     sound: 'kit',
+    dynamics: [0.7, 1],
 
     compose(ctx) {
         const { rng, meter, song, style, fine } = ctx;
@@ -31,7 +32,6 @@ export default {
         ]);
         const snareVoice = rng.weighted([['snare', 1], ['clap', 0.5], ['rim', feel === 'sparse' ? 0.8 : 0.1]]);
         const ghosts = style.complexity * 0.25;
-        ctx.label(`${feel}/${hats}`);
 
         const groupOf = p => starts.filter(s => s <= p).length - 1;
         const offset = p => p - starts[groupOf(p)];
@@ -69,17 +69,13 @@ export default {
             return { kick, snare, hat, open };
         };
 
-        const grooves = {};
-        const grooveFor = material => {
-            if (!grooves[material]) {
-                const r = rng.fork('groove', material);
-                const A = groove(r);
-                const B = r.chance(0.5) ? groove(r.fork('alt')) : A;
-                B.kick = B.kick.map((v, p) => (p < steps / 2 ? A.kick[p] : v)); // keep the bar's first half
-                grooves[material] = { A, B };
-            }
-            return grooves[material];
-        };
+        /** A material's groove: a main bar and an alternate one that keeps the main bar's first-half kicks. */
+        const grooveFor = material => ctx.memo('groove', material, r => {
+            const A = groove(r);
+            const B = r.chance(0.5) ? groove(r.fork('alt')) : A;
+            B.kick = B.kick.map((v, p) => (p < steps / 2 ? A.kick[p] : v));
+            return { A, B };
+        });
 
         const events = [];
         const hit = (at, drum, vel) => events.push({ at, drum, vel });
@@ -114,7 +110,7 @@ export default {
                     if (pat.kick[p] && lvl >= 0.35) hit(at, 'kick', 0.9 + 0.1 * accent[p]);
                     if (pat.snare[p] && lvl >= 0.5 && !roll) hit(at, pat.snare[p] < 1 ? 'snare' : snareVoice, pat.snare[p] < 1 ? 0.25 : 0.85);
                     if ((pat.hat[p] || pat.open[p]) && (lvl >= 0.6 || accent[p] >= 0.4)) {
-                        hit(at, pat.open[p] && lvl >= 0.5 ? 'open' : 'hat', (0.45 + 0.35 * accent[p]) * (0.7 + 0.3 * lvl));
+                        hit(at, pat.open[p] && lvl >= 0.5 ? 'open' : 'hat', (0.45 + 0.35 * accent[p]) * ctx.loudness(lvl));
                     }
                 }
                 if (roll) {
@@ -129,6 +125,6 @@ export default {
         }
         const active = ctx.activeSections();
         if (song.ending !== 'fade' && active.at(-1)?.section === ctx.sections.at(-1)) hit(song.steps - steps, 'crash', 0.8);
-        return events;
+        return { events, label: `${feel}/${hats}` };
     },
 };

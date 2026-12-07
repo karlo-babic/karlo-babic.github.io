@@ -12,13 +12,12 @@ export default {
     gain: 0.6,
     sends: [0.25, 0.15],
     sound: 'kit',
+    dynamics: [0.7, 1],
 
     compose(ctx) {
         const { rng, meter } = ctx;
         const steps = meter.steps;
         const voices = rng.shuffle(VOICES).slice(0, rng.int(2, 3));
-        ctx.label(voices.join('+'));
-
         const special = {
             '4/4': [0, 3, 6, 10, 12],             // son clave
             '12/8': [0, 4, 8, 10, 14, 18, 20],     // standard bell pattern (in sixteenths)
@@ -41,12 +40,12 @@ export default {
                     if (voice === 'cowbell' && level < 0.6) continue;
                     for (let p = 0; p < steps; p++) {
                         if (!pattern[p]) continue;
-                        const vel = (0.45 + 0.4 * meter.accent[p]) * (0.7 + 0.3 * level);
+                        const vel = (0.45 + 0.4 * meter.accent[p]) * ctx.loudness(level);
                         events.push({ at: bar0 + p, drum: voice, vel });
                     }
                 }
             }
         }
-        return events;
+        return { events, label: voices.join('+') };
     },
 };

@@ -11,18 +11,17 @@ export default {
     sends: [0.5, 0.1],
     sound: 'pad',
     register: [50, 77],
+    dynamics: [0.55, 0.85],
 
     compose(ctx) {
         const { rng, meter } = ctx;
         const [lo, hi] = ctx.register;
         const count = rng.int(3, 4);
         const perBar = rng.chance(0.3);
-        ctx.label(perBar ? 'pulsing' : 'held');
-
         const events = [];
         let prev = null;
         for (const { section, level } of ctx.activeSections()) {
-            const vel = 0.55 + 0.3 * level;
+            const vel = ctx.loudness(level);
             for (const reg of ctx.regionsIn(section.start, section.end)) {
                 const notes = voiceChord(reg.chord, { lo, hi, count, prev });
                 prev = notes;
@@ -32,6 +31,6 @@ export default {
                 for (const [at, len] of chunks) for (const midi of notes) events.push({ at, len, midi, vel: vel / Math.sqrt(notes.length) });
             }
         }
-        return events;
+        return { events, label: perBar ? 'pulsing' : 'held' };
     },
 };

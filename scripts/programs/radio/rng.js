@@ -63,6 +63,15 @@ export class Rng {
         return options[options.length - 1][0];
     }
 
+    /**
+     * Pick a key of `table`, whose entries are { weight, ... }: the weight is a
+     * number or a function of `arg`. Tables of idioms use this, so each idiom
+     * keeps its weight next to its definition.
+     */
+    choose(table, arg) {
+        return this.weighted(Object.entries(table).map(([name, { weight }]) => [name, typeof weight === 'function' ? weight(arg) : weight]));
+    }
+
     shuffle(list) {
         const out = list.slice();
         for (let i = out.length - 1; i > 0; i--) {

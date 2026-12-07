@@ -4,9 +4,10 @@
  *
  * Several unrelated harmonic languages are available (functional cadences,
  * modal vamps, pedal points, root walks, stepwise lines, circle of fifths,
- * chromatic planing, 12-bar blues); none is a default.
+ * chromatic planing, 12-bar blues); none is a default. Complex songs then
+ * colour a few chords from outside the key (see colour()).
  */
-import { mod, makeChord, transposeChord, transposePcs, consonance } from './theory.js';
+import { mod, makeChord, transposeChord, transposePcs, consonance, alterScale } from './theory.js';
 
 /** Chord built by stacking scale degrees (step 2 = thirds, step 3 = fourths). */
 export function degreeChord(key, degree, { size = 3, step = 2 } = {}) {
@@ -109,7 +110,7 @@ const GENERATORS = {
             [[0, 3, 7], [0, 3, 5, 7, 10]],
             [[0, 2, 7], [0, 2, 5, 7, 10]],
             [[0, 5, 7], [0, 2, 5, 7, 10]],
-            [[0, 4, 7, 11], [0, 2, 4, 7, 9]],
+            [[0, 4, 7, 11], [0, 2, 4, 7, 9, 11]],
             [[0, 3, 7, 10], [0, 3, 5, 7, 10]],
         ]);
         const moves = [[3, 1], [-3, 1], [4, 1], [-4, 1], [2, 0.6], [-2, 0.6], [5, 0.5], [-5, 0.5], [1, 0.3], [-1, 0.3]];
@@ -127,6 +128,55 @@ const GENERATORS = {
         return form.map(r => makeChord(mod(key.root + r, 12), tones, key.pcs));
     },
 };
+
+/** Methods with their own chromatic language, which colour() leaves alone. */
+const CHROMATIC = new Set(['planing', 'blues']);
+
+/** Scales for an applied dominant, by the quality of the chord it leads to (harmonic minor has a major V). */
+const LOCAL = { major: [0, 2, 4, 5, 7, 9, 11], minor: [0, 2, 3, 5, 7, 8, 11] };
+
+/** The dominant of `target` (V/ii, V/vi, a major V in a minor key...), with the scale of the target's own key. */
+function appliedDominant(target, size) {
+    const minor = target.pcs.includes(mod(target.root + 3, 12)) && !target.pcs.includes(mod(target.root + 4, 12));
+    const tones = size === 2 ? [0, 7] : [0, 4, 7, 10, minor ? 13 : 14].slice(0, Math.max(3, size));
+    return { ...makeChord(mod(target.root + 7, 12), tones, transposePcs(LOCAL[minor ? 'minor' : 'major'], target.root)), colour: 'applied' };
+}
+
+/**
+ * The chord on the same degree of a scale one or two notes away from the key's
+ * (iv in major, IV in minor, bVII, bII...), with that scale; null if no
+ * altered scale gives a different, stable chord there.
+ */
+function borrowedChord(rng, key, chord, opts) {
+    const degree = key.scale.pcs.indexOf(mod(chord.root - key.root, 12));
+    if (degree < 0) return null;
+    const same = (a, b) => [...a].sort().join() === [...b].sort().join();
+    for (let tries = 0; tries < 8; tries++) {
+        let pcs = key.scale.pcs;
+        for (let k = rng.int(1, 2); k > 0 && pcs; k--) pcs = alterScale(rng, pcs);
+        if (!pcs) continue;
+        const borrowed = degreeChord({ root: key.root, scale: { pcs }, pcs: transposePcs(pcs, key.root) }, degree, opts);
+        if (!same(borrowed.pcs, chord.pcs) && consonance(borrowed) >= 0.7) return { ...borrowed, colour: 'borrowed' };
+    }
+    return null;
+}
+
+/**
+ * Chromatic colour: each chord but the first is, with probability `amount`,
+ * replaced by the applied dominant of the chord after it (the progression
+ * loops, so the last leads back to the first) or by a borrowed chord. A pedal
+ * bass stays. Melodies and bass lines follow, as every chord carries its scale.
+ */
+function colour(rng, key, chords, opts, amount) {
+    const out = chords.slice();
+    for (let i = out.length - 1; i > 0; i--) {
+        if (!rng.chance(amount)) continue;
+        const chord = out[i];
+        const swap = rng.chance(0.5) ? appliedDominant(out[(i + 1) % out.length], opts.size) : borrowedChord(rng, key, chord, opts);
+        if (swap) out[i] = chord.bass === chord.root ? swap : { ...swap, bass: chord.bass };
+    }
+    return out;
+}
 
 function methodWeights(style, key, meter) {
     const diatonic = key.scale.pcs.length === 7;
@@ -164,7 +214,10 @@ function progression(rng, song, method) {
     const { cycle, barsPerChord, size, step } = song.plan;
     const count = method === 'blues' ? 12 : Math.max(1, Math.round(cycle / barsPerChord));
     const bars = method === 'blues' ? 1 : barsPerChord;
-    return GENERATORS[method](rng, song.key, count, { size, step }).map(chord => ({ chord, bars }));
+    const opts = { size, step };
+    const chords = GENERATORS[method](rng, song.key, count, opts);
+    const amount = CHROMATIC.has(method) ? 0 : 0.3 * song.style.complexity;
+    return colour(rng.fork('colour'), song.key, chords, opts, amount).map(chord => ({ chord, bars }));
 }
 
 /** The whole song's chord timeline. Also sets section.transpose. */

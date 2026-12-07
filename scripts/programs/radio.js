@@ -2,7 +2,6 @@ import { BaseGridSimulation } from './engines/base_grid_simulation.js';
 import { Station } from './radio/station.js';
 import { StationClock } from './radio/clock.js';
 import { mod } from './radio/theory.js';
-import { chordAt } from './radio/harmony.js';
 import { Plumes, hsl } from './radio/plumes.js';
 
 /**
@@ -31,7 +30,7 @@ const TONES = {
 
 /** Where each drum lights the floor: [from, to] as fractions of the width, and density. */
 const DRUM_ZONES = {
-    kick: [0.4, 0.6, 1], snare: [0, 1, 0.5], clap: [0, 1, 0.5], crash: [0, 1, 0.9],
+    kick: [0.4, 0.6, 1], snare: [0, 1, 0.5], clap: [0, 1, 0.5], rim: [0, 1, 0.25], crash: [0, 1, 0.9],
     hat: [0.8, 1, 0.8], open: [0.75, 1, 0.9], shaker: [0.85, 1, 0.5],
     hand: [0, 0.2, 0.8], // toms and hand percussion
 };
@@ -111,12 +110,11 @@ class RadioProgram extends BaseGridSimulation {
         const onAir = this.station.nowPlaying();
         if (onAir) {
             const { song, position } = onAir;
-            const step = Math.min(song.steps - 1, Math.floor(position / song.stepDur));
-            const fifths = mod((chordAt(song.chords, step).root - song.key.root) * 7, 12);
-            this.hue = song.hue + 30 * fifths;
-            this.energy = song.sections.find(s => step < s.end).energy;
+            const { chord, section } = song.at(position);
+            this.hue = song.hue + 30 * mod((chord.root - song.key.root) * 7, 12);
+            this.energy = section.energy;
         }
-        this.station.player.drain(this.audioCtx.currentTime, ev => this.spark(ev));
+        this.station.drain(this.audioCtx.currentTime, ev => this.spark(ev));
     }
 
     colour(role) {

@@ -30,13 +30,19 @@ function playable(pcs) {
     return gaps.every(g => g >= 1 && g <= 4) && !gaps.some((g, i) => g === 1 && gaps[(i + 1) % n] === 1 && gaps[(i + 2) % n] === 1);
 }
 
+/** `pcs` with one note (never the root) moved a semitone, or null if that makes it unplayable. */
+export function alterScale(rng, pcs) {
+    const note = rng.pick(pcs.slice(1));
+    const next = pcs.map(p => (p === note ? p + rng.pick([-1, 1]) : p));
+    return playable(next) ? next : null;
+}
+
 export function makeScale(rng, alterations) {
     const chain = Array.from({ length: rng.int(5, 7) }, (_, i) => mod(i * 7, 12));
     let pcs = transposePcs(chain, -rng.pick(chain));
     for (let done = 0, tries = 0; done < alterations && tries < 30; tries++) {
-        const note = rng.pick(pcs.slice(1)); // the root stays
-        const next = pcs.map(p => (p === note ? p + rng.pick([-1, 1]) : p));
-        if (playable(next)) { pcs = next; done++; }
+        const next = alterScale(rng, pcs);
+        if (next) { pcs = next; done++; }
     }
     return pcs;
 }

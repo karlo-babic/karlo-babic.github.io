@@ -6,31 +6,16 @@
 import { scaleStep, snap, fold, mod } from '../theory.js';
 import { makeMotif, realize } from '../melody.js';
 
-export default {
-    name: 'counter',
-    role: 'melody',
-    gain: 0.28,
-    sends: [0.35, 0.2],
-    sound: 'lead',
-    register: [52, 76],
-
-    compose(ctx) {
-        const { rng, meter, style } = ctx;
-        const [lo, hi] = ctx.register;
-        const lead = ctx.shared.lead ?? [];
-        const kind = lead.length
-            ? rng.weighted([['harmony', 0.8], ['answer', 1], ['guide', 1]])
-            : rng.weighted([['answer', 1], ['guide', 1]]);
-        if (rng.chance(0.5)) ctx.useSound(rng.pick(['keys', 'pluck', 'pad']));
-        ctx.label(kind);
-
-        const events = [];
-        const sections = ctx.activeSections();
-
-        if (kind === 'harmony') {
+const IDIOMS = {
+    /** The lead's notes a third (or sixth) below, on chord tones at strong beats. */
+    harmony: {
+        weight: ({ shared }) => (shared.lead?.length ? 0.8 : 0),
+        write({ ctx, rng, lead, lo, hi }) {
+            const { meter } = ctx;
             const below = rng.pick([-2, -2, -5]);
-            const active = new Set(sections.map(s => s.section.index));
+            const active = new Set(ctx.activeSections().map(s => s.section.index));
             const sectionOf = at => ctx.sections.find(s => at >= s.start && at < s.end);
+            const events = [];
             for (const n of lead) {
                 if (!active.has(sectionOf(n.at).index)) continue;
                 const chord = ctx.chordAt(n.at);
@@ -41,37 +26,66 @@ export default {
                 events.push({ ...n, midi: fold(midi, lo, hi), vel: n.vel * 0.7 });
             }
             return events;
-        }
+        },
+    },
 
-        if (kind === 'guide') {
-            let prev = (lo + hi) / 2;
-            for (const { section, level } of sections) {
-                for (const reg of ctx.regionsIn(section.start, section.end)) {
-                    const chord = reg.chord;
-                    // Prefer the third and seventh, closest to the previous note.
-                    const colour = chord.tones.length > 1 ? [chord.tones[1], chord.tones[3] ?? chord.tones[1]].map(t => mod(chord.root + t, 12)) : chord.pcs;
-                    const midi = fold(snap(Math.round(prev), colour), lo, hi);
-                    prev = midi;
-                    events.push({ at: reg.at, len: reg.len, midi, vel: 0.5 + 0.3 * level });
+    /** Short motifs placed where the lead is silent (or, with no lead, every other bar). */
+    answer: {
+        weight: 1,
+        write({ ctx, lead, lo, hi }) {
+            const { meter, style } = ctx;
+            const busy = new Set();
+            for (const n of lead) for (let t = Math.floor(n.at); t < n.at + n.len; t++) busy.add(t);
+            const free = n => { for (let t = Math.floor(n.at); t < n.at + Math.max(1, n.len); t++) if (busy.has(t)) return false; return true; };
+            const events = [];
+            for (const { section, level } of ctx.activeSections()) {
+                const motif = ctx.memo('motif', section.material, r => makeMotif(r, meter, 1, { density: r.float(0.8, 1.6), syncopation: r.float(0.2, 0.7), grid: Math.max(1, ctx.minLen), leap: 0.3 }));
+                for (const { b, bar0 } of ctx.bars(section)) {
+                    if (lead.length === 0 && b % 2 === 0 && style.space > 0.3) continue; // breathe
+                    const notes = realize(motif, bar0, ctx, { center: (lo + hi) / 2, lo, hi, vel: ctx.loudness(level) });
+                    events.push(...notes.filter(free));
                 }
             }
             return events;
-        }
+        },
+    },
 
-        // answer: short motifs placed where the lead is silent (or freely, with no lead)
-        const busy = new Set();
-        for (const n of lead) for (let t = Math.floor(n.at); t < n.at + n.len; t++) busy.add(t);
-        const free = n => { for (let t = Math.floor(n.at); t < n.at + Math.max(1, n.len); t++) if (busy.has(t)) return false; return true; };
-        const motifs = {};
-        for (const { section, level } of sections) {
-            const r = rng.fork('motif', section.material);
-            const motif = motifs[section.material] ??= makeMotif(r, meter, 1, { density: r.float(0.8, 1.6), syncopation: r.float(0.2, 0.7), grid: Math.max(1, ctx.minLen), leap: 0.3 });
-            for (const { b, bar0 } of ctx.bars(section)) {
-                if (lead.length === 0 && b % 2 === 0 && style.space > 0.3) continue; // breathe
-                const notes = realize(motif, bar0, ctx, { center: (lo + hi) / 2, lo, hi, vel: 0.5 + 0.3 * level });
-                events.push(...notes.filter(free));
+    /** One long note per chord, on its third or seventh, moving as little as possible. */
+    guide: {
+        weight: 1,
+        write({ ctx, lo, hi }) {
+            const events = [];
+            let prev = (lo + hi) / 2;
+            for (const { section, level } of ctx.activeSections()) {
+                for (const reg of ctx.regionsIn(section.start, section.end)) {
+                    const chord = reg.chord;
+                    const colour = chord.tones.length > 1 ? [chord.tones[1], chord.tones[3] ?? chord.tones[1]].map(t => mod(chord.root + t, 12)) : chord.pcs;
+                    const midi = fold(snap(Math.round(prev), colour), lo, hi);
+                    prev = midi;
+                    events.push({ at: reg.at, len: reg.len, midi, vel: ctx.loudness(level) });
+                }
             }
-        }
-        return events;
+            return events;
+        },
+    },
+};
+
+export default {
+    name: 'counter',
+    role: 'melody',
+    gain: 0.28,
+    sends: [0.35, 0.2],
+    sound: 'lead',
+    register: [52, 76],
+    dynamics: [0.5, 0.8],
+
+    compose(ctx) {
+        const { rng } = ctx;
+        const [lo, hi] = ctx.register;
+        const lead = ctx.shared.lead ?? [];
+        const name = rng.choose(IDIOMS, ctx);
+        const sound = rng.chance(0.5) ? rng.pick(['keys', 'pluck', 'pad']) : undefined;
+        const events = IDIOMS[name].write({ ctx, rng, lead, lo, hi });
+        return { events, sound, label: name };
     },
 };

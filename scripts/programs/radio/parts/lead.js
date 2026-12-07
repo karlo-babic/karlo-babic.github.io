@@ -17,6 +17,7 @@ export default {
     pan: 'front',
     sound: 'lead',
     register: [62, 86],
+    dynamics: [0.7, 1],
 
     compose(ctx) {
         const { rng, meter, song, style } = ctx;
@@ -32,13 +33,9 @@ export default {
         const syncopation = rng.float(0.05, 0.4 + style.complexity * 0.4);
         const leap = rng.float(0.1, 0.8);
         const grid = Math.max(ctx.minLen, density < 0.9 ? 2 : 1);
-        ctx.label(character);
 
-        const materials = {};
-        const materialFor = (section) => {
-            const key = `${section.material}.${LOUD_ROLES.includes(section.role) ? section.role : ''}`;
-            if (materials[key]) return materials[key];
-            const r = rng.fork('material', key);
+        /** Motifs, phrase plan and pitch centre per material (loud roles get their own). */
+        const materialFor = section => ctx.memo('material', `${section.material}.${LOUD_ROLES.includes(section.role) ? section.role : ''}`, r => {
             const loud = LOUD_ROLES.includes(section.role);
             const opts = {
                 density: density * (section.role === 'solo' ? 1.6 : loud ? 1.2 : section.role === 'bridge' ? 0.8 : 1),
@@ -49,8 +46,8 @@ export default {
             const b = related(a);
             const motifs = { a, b, c: related(b), d: related(a) };
             const center = lo + (hi - lo) * 0.4 + (loud ? 3 : 0) + r.int(-2, 2);
-            return (materials[key] = { motifs, plan: phrasePlan(r, segments), center, cache: {} });
-        };
+            return { motifs, plan: phrasePlan(r, segments), center, cache: {} };
+        });
 
         const events = [];
         for (const { section, level } of ctx.activeSections()) {
@@ -58,7 +55,7 @@ export default {
             const phraseSteps = motifBars * segments * meter.steps;
             const phrases = Math.ceil((section.bars * meter.steps) / phraseSteps);
             const { end } = section;
-            const vel = 0.7 + 0.3 * level;
+            const vel = ctx.loudness(level);
             for (let p = 0; p < phrases; p++) {
                 mat.plan.forEach((sym, k) => {
                     if (sym.rest) return;
@@ -80,6 +77,6 @@ export default {
             }
         }
         ctx.shared.lead = events;
-        return events;
+        return { events, label: character };
     },
 };

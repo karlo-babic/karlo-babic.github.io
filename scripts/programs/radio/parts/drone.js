@@ -16,6 +16,7 @@ export default {
     lowEnd: true,
     sound: 'drone',
     register: [24, 40],
+    dynamics: [0.6, 1],
 
     compose(ctx) {
         const { rng, song, meter } = ctx;
@@ -23,8 +24,6 @@ export default {
         const fifth = rng.chance(0.35);
         const low = ctx.register[0] + rng.int(0, 6);
         const maxLen = meter.steps * 16;
-        ctx.label(follow ? 'follow' : 'pedal');
-
         const events = [];
         const hold = (at, len, pc, vel) => {
             for (let t = at; t < at + len; t += maxLen) {
@@ -37,7 +36,7 @@ export default {
 
         for (const { section, level } of ctx.activeSections()) {
             const { end } = section;
-            const vel = 0.6 + 0.4 * level;
+            const vel = ctx.loudness(level);
             if (!follow) {
                 hold(section.start, end - section.start, mod(song.key.root + section.transpose, 12), vel);
                 continue;
@@ -53,6 +52,6 @@ export default {
             }
             hold(runAt, end - runAt, runPc, vel);
         }
-        return events;
+        return { events, label: follow ? 'follow' : 'pedal' };
     },
 };

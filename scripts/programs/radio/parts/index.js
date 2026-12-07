@@ -5,12 +5,15 @@
  *   role:          rhythm | foundation | harmony | melody | color
  *   sends:         [reverb, delay] send levels
  *   register:      [lo, hi] MIDI range (pitched parts)
+ *   dynamics:      [quiet, loud] velocity scale from the quietest to the loudest section (ctx.loudness)
  *   pan:           'center' or 'front'; otherwise parts alternate left and right
  *   lowEnd:        keeps its low frequencies (everything else is high-passed)
  *   calm, bias:    arrangement hints (plays in quiet sections; entry threshold shift)
  *   sitsOutBreaks: drops out of breakdowns
  *   makesRoom:     moves down out of a melody's way
- * compose returns events in steps: { at, len, midi, vel, slide?, offset? } or { at, drum, vel }.
+ * compose(ctx) returns { events, label?, sound? }: events in steps, { at, len, midi, vel, slide?, offset? }
+ * or { at, drum, vel }; a label for the song summary; a sound kind replacing the default.
+ * A part with several idioms keeps them in a table of { weight, ... } and picks one with rng.choose.
  * Catalog order is composition order, so later parts can read earlier ones
  * through ctx.shared (bass locks to the kick, counter-melody follows the lead).
  * Adding an instrument means adding a file here.

@@ -32,6 +32,7 @@ export function sampleStyle(id) {
         space: u('space'),           // dry and dense .. spacious (reverb, delay, sparseness)
         grit: u('grit'),             // clean .. dirty
         repetition: u('repetition'), // developing .. loop-based
+        feel: u('feel'),             // sequenced and exact .. played and loose (timing, dynamics)
         swing: swing < 0.3 ? 0.25 + 2.5 * swing : 0, // 30% of songs swing, by 0.25 .. 1 of a full triplet
         era: ERAS[Math.floor(u('era') * ERAS.length)],
     };

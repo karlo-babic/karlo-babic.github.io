@@ -14,6 +14,7 @@ export default {
     makesRoom: true,
     sound: 'pluck',
     register: [52, 76],
+    dynamics: [0.55, 0.9],
 
     compose(ctx) {
         const { rng, meter, song } = ctx;
@@ -24,8 +25,7 @@ export default {
             density: rng.float(1.5, 3), syncopation: rng.float(0.3, 0.8), grid: ctx.fine ? 1 : 2,
             leap: 0.15, range: 0.6, legato: rng.float(0.4, 0.9),
         });
-        if (rng.chance(0.5)) ctx.useSound(rng.pick(['keys', 'lead', 'bass']));
-        ctx.label(follow ? 'follow' : 'fixed');
+        const sound = rng.chance(0.5) ? rng.pick(['keys', 'lead', 'bass']) : undefined;
         const center = rng.int(lo + 4, hi - 6);
 
         const events = [];
@@ -34,10 +34,10 @@ export default {
             const anchorPcs = follow ? null : [mod(song.key.root + section.transpose, 12)];
             for (const { b, bar0 } of ctx.bars(section)) {
                 if (b % bars) continue;
-                const notes = realize(motif, bar0, ctx, { center, lo, hi, vel: 0.55 + 0.35 * level, anchorPcs });
+                const notes = realize(motif, bar0, ctx, { center, lo, hi, vel: ctx.loudness(level), anchorPcs });
                 events.push(...notes.filter(n => n.at < section.end));
             }
         }
-        return events;
+        return { events, sound, label: follow ? 'follow' : 'fixed' };
     },
 };

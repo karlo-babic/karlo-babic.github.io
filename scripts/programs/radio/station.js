@@ -54,6 +54,11 @@ export class Station {
         return deck ? { song: deck.song, position: now - deck.start } : null;
     }
 
+    /** Hand every note and hit heard up to audio time `time` to `fn` (for visualisers). */
+    drain(time, fn) {
+        this.player.drain(time, fn);
+    }
+
     tick() {
         const now = this.ctx.currentTime;
         const { id, position } = this.clock.locate();
@@ -75,9 +80,9 @@ export class Station {
         }
         for (const d of this.decks) this.player.schedule(d, now, horizon);
 
-        // Retire decks whose tail has finished.
+        // Retire decks that have gone silent.
         this.decks = this.decks.filter(d => {
-            const done = now > d.start + SLOT_SECONDS + 6;
+            const done = now > d.start + d.song.ringOut;
             if (done) this.player.unmount(d, now);
             return !done;
         });

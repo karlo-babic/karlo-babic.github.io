@@ -1,0 +1,56 @@
+/**
+ * The song's mix: bus effects (reverb, delay, tone, drive, crush), their
+ * automation over the song (filter sweeps, the fade-out), and how long the
+ * song keeps sounding after its last note. player.js builds the audio graph
+ * from this description.
+ */
+
+/** The longest drum sound (a crash) rings for this long. */
+const KIT_RING = 3.5;
+
+export function mix(rng, song) {
+    const fx = chooseFx(rng.fork('fx'), song);
+    const automation = automate(rng.fork('automation'), song, fx);
+    return { fx, automation };
+}
+
+function chooseFx(rng, song) {
+    const { style } = song;
+    const pulse = song.stepDur * song.meter.pulse;
+    const delayTime = rng.pick([0.75, 0.5, 1, 2 / 3]) * pulse;
+    return {
+        reverb: { seconds: 0.6 + style.space * 3.4, damp: 0.3 + (1 - style.brightness) * 0.6, mix: 0.5 + style.space * 0.7 },
+        delay: style.space > 0.35 && rng.chance(0.65) && delayTime < 1.5
+            ? { time: delayTime, feedback: rng.float(0.2, 0.5), tone: rng.float(1500, 5000) } : null,
+        tone: style.brightness < 0.25 ? rng.float(3500, 8000) : 20000,
+        drive: style.grit > 0.6 ? (style.grit - 0.6) * 5 : 0,
+        crush: style.era === 'chip' && style.grit > 0.75 ? rng.int(6, 8) : 0,
+    };
+}
+
+/** Song-bus filter sweeps (builds, breaks, filtered intros) and the fade-out. */
+function automate(rng, song, fx) {
+    const T = step => song.time(step);
+    const open = fx.tone;
+    const tone = [[0, open]];
+    const set = (t, v) => tone.push([t, v]);
+    for (const s of song.sections) {
+        const a = T(s.start), b = T(s.end);
+        if (s.role === 'build') { set(a, open); set(a + 0.01, 600); set(b - 0.01, open); }
+        else if (s.role === 'break' && rng.chance(0.5)) { set(a, open); set(a + 0.01, 1800); set(b - 0.01, 1800); set(b, open); }
+        else if (s.role === 'intro' && rng.chance(0.35)) { set(a, 400); set(b, open); }
+    }
+    const gain = [[0, 1]];
+    if (song.ending === 'fade') {
+        const last = song.sections[song.sections.length - 1];
+        gain.push([Math.max(T(last.start), song.duration - 14), 1], [song.duration, 0]);
+    }
+    return { tone: tone.sort((x, y) => x[0] - y[0]), gain };
+}
+
+/** Seconds from the song's start until it is silent: the last release, then the reverb tail. */
+export function ringOut(song) {
+    const lastEnd = Math.max(0, ...song.events.map(e => e.t + e.d));
+    const release = Math.max(KIT_RING, ...song.parts.filter(p => p.patch).map(p => p.patch.env.r * 1.3 + 0.05));
+    return lastEnd + release + song.fx.reverb.seconds;
+}
