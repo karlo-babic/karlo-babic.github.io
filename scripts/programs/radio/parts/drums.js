@@ -1,0 +1,134 @@
+/**
+ * Drum kit. A groove is generated from the meter's accent map, so it works in
+ * any meter: the feel decides where kicks and snares go, the hat mode decides
+ * the subdivision. Each material gets its own groove (plus an alternate bar),
+ * with fills at phrase ends, crashes on arrivals and snare rolls in builds.
+ */
+import { euclid } from '../meter.js';
+
+export default {
+    name: 'drums',
+    role: 'rhythm',
+    gain: 0.9,
+    sends: [0.1, 0],
+    pan: 'center',
+    lowEnd: true,
+    sitsOutBreaks: true,
+    sound: 'kit',
+
+    compose(ctx) {
+        const { rng, meter, song, style, fine } = ctx;
+        const { steps, starts, accent, backbeats, halfBar } = meter;
+        const even = !meter.compound && !meter.odd;
+
+        const feel = rng.weighted([
+            ['backbeat', 1.2], ['four', even ? 0.5 + style.energy : 0.2], ['half', 0.6],
+            ['broken', 0.3 + style.complexity], ['sparse', 1.1 - style.energy],
+        ]);
+        const hats = rng.weighted([
+            ['eighths', 1.2], ['sixteenths', fine ? 0.3 + style.energy * 0.6 : 0], ['offbeat', feel === 'four' ? 1.5 : 0.3],
+            ['pulse', 0.5], ['euclid', 0.2 + style.complexity * 0.5],
+        ]);
+        const snareVoice = rng.weighted([['snare', 1], ['clap', 0.5], ['rim', feel === 'sparse' ? 0.8 : 0.1]]);
+        const ghosts = style.complexity * 0.25;
+        ctx.label(`${feel}/${hats}`);
+
+        const groupOf = p => starts.filter(s => s <= p).length - 1;
+        const offset = p => p - starts[groupOf(p)];
+        const empty = () => new Array(steps).fill(0);
+
+        const groove = (r) => {
+            const kick = empty(), snare = empty(), hat = empty(), open = empty();
+            const backs = feel === 'half' ? [halfBar] : feel === 'sparse' ? (r.chance(0.5) ? [backbeats[backbeats.length - 1] ?? halfBar] : []) : backbeats;
+            backs.forEach(p => { snare[p] = 1; });
+
+            kick[0] = 1;
+            if (feel === 'four') starts.forEach(p => { kick[p] = 1; });
+            if (feel === 'backbeat') meter.strong.forEach(i => { kick[starts[i]] = 1; });
+            const extra = feel === 'broken' ? r.int(2, 4) : feel === 'sparse' ? r.int(0, 1) : r.int(0, Math.round(style.complexity * 2));
+            const free = [...Array(steps).keys()].filter(p => p > 0 && !snare[p] && !kick[p] && (fine || p % 2 === 0));
+            for (let k = 0; k < extra && free.length; k++) {
+                const p = r.weighted(free.map(q => [q, accent[q] >= 0.4 ? 1 : 0.5]));
+                kick[p] = 1;
+                free.splice(free.indexOf(p), 1);
+            }
+
+            const hatPattern = {
+                eighths: p => offset(p) % 2 === 0,
+                sixteenths: () => true,
+                offbeat: p => (meter.groups[groupOf(p)] === 4 ? offset(p) === 2 : offset(p) === 2 || offset(p) === 4),
+                pulse: p => offset(p) === 0,
+            }[hats];
+            const eu = euclid(steps, r.int(Math.ceil(steps / 4), Math.ceil(steps * 0.6)), r.int(0, steps - 1));
+            for (let p = 0; p < steps; p++) hat[p] = hats === 'euclid' ? eu[p] : hatPattern(p) ? 1 : 0;
+            if (r.chance(hats === 'offbeat' ? 0.5 : 0.2)) {
+                const opens = [...Array(steps).keys()].filter(p => hat[p] && accent[p] < 0.6);
+                if (opens.length) open[r.pick(opens)] = 1;
+            }
+            for (let p = 0; p < steps; p++) if (!snare[p] && accent[p] <= 0.2 && r.chance(ghosts)) snare[p] = 0.3;
+            return { kick, snare, hat, open };
+        };
+
+        const grooves = {};
+        const grooveFor = material => {
+            if (!grooves[material]) {
+                const r = rng.fork('groove', material);
+                const A = groove(r);
+                const B = r.chance(0.5) ? groove(r.fork('alt')) : A;
+                B.kick = B.kick.map((v, p) => (p < steps / 2 ? A.kick[p] : v)); // keep the bar's first half
+                grooves[material] = { A, B };
+            }
+            return grooves[material];
+        };
+
+        const events = [];
+        const hit = (at, drum, vel) => events.push({ at, drum, vel });
+        const fillLen = Math.min(steps, meter.groups[meter.groups.length - 1] * (rng.chance(0.4) ? 2 : 1));
+        const fill = (bar0, r) => {
+            const kind = r.weighted([['roll', 1], ['toms', 1], ['stop', 0.3]]);
+            const from = steps - fillLen;
+            const grid = fine ? 1 : 2;
+            for (let p = from; p < steps; p += grid) {
+                const x = (p - from) / fillLen;
+                if (kind === 'roll') hit(bar0 + p, 'snare', 0.4 + 0.5 * x);
+                if (kind === 'toms' && (p % 2 === 0 || r.chance(0.5))) hit(bar0 + p, ['tomHigh', 'tomMid', 'tomLow'][Math.min(2, Math.floor(x * 3))], 0.8);
+            }
+        };
+
+        let prevEnergy = 0;
+        for (const { section, level } of ctx.activeSections()) {
+            const { A, B } = grooveFor(section.material);
+            ctx.shared.kick ??= {};
+            ctx.shared.kick[section.material] = A.kick;
+            const r = rng.fork('section', section.index);
+            for (const { b, bar0 } of ctx.bars(section)) {
+                const lvl = section.ramp ? level * (0.45 + 0.55 * (b / Math.max(1, section.bars - 1))) : level;
+                const pat = b % 2 ? B : A;
+                const endOfSection = b === section.bars - 1;
+                const endOfPhrase = (b + 1) % song.phrase === 0;
+                const doFill = lvl >= 0.5 && (endOfSection ? r.chance(0.7) : endOfPhrase && r.chance(0.35));
+                const until = doFill ? steps - fillLen : steps;
+                const roll = section.role === 'build' && b >= section.bars - 2;
+                for (let p = 0; p < until; p++) {
+                    const at = bar0 + p;
+                    if (pat.kick[p] && lvl >= 0.35) hit(at, 'kick', 0.9 + 0.1 * accent[p]);
+                    if (pat.snare[p] && lvl >= 0.5 && !roll) hit(at, pat.snare[p] < 1 ? 'snare' : snareVoice, pat.snare[p] < 1 ? 0.25 : 0.85);
+                    if ((pat.hat[p] || pat.open[p]) && (lvl >= 0.6 || accent[p] >= 0.4)) {
+                        hit(at, pat.open[p] && lvl >= 0.5 ? 'open' : 'hat', (0.45 + 0.35 * accent[p]) * (0.7 + 0.3 * lvl));
+                    }
+                }
+                if (roll) {
+                    const grid = b === section.bars - 1 && fine ? 1 : 2;
+                    for (let p = 0; p < steps; p += grid) hit(bar0 + p, 'snare', 0.3 + 0.6 * (p / steps));
+                } else if (doFill) {
+                    fill(bar0, r.fork(b));
+                }
+                if (b === 0 && section.index > 0 && lvl >= 0.55 && section.energy >= prevEnergy - 0.05) hit(bar0, 'crash', 0.7);
+            }
+            prevEnergy = section.energy;
+        }
+        const active = ctx.activeSections();
+        if (song.ending !== 'fade' && active.at(-1)?.section === ctx.sections.at(-1)) hit(song.steps - steps, 'crash', 0.8);
+        return events;
+    },
+};

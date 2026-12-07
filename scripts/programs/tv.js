@@ -6,7 +6,7 @@ import Fractal from './fractal.js';
  * TV Orchestrator
  * Composites the procedural audio-visual broadcast:
  * - Visuals: Time-driven autonomous fractals (fractal.js)
- * - Audio/Music: Generative Chiptune engine (radio.js)
+ * - Audio/Music: Generative music broadcast (radio.js)
  * - Subtitles: Deterministic text streaming (stream.js)
  * - Speech: Browser TTS reading generated text.
  */

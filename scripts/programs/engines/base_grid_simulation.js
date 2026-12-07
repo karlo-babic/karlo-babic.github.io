@@ -22,7 +22,7 @@ export class BaseGridSimulation {
         this.cols = 0;
 
         this.isRunning = true;
-        this.isDrawing = false; // Renamed from isMouseDown for clarity
+        this.isDrawing = false;
         this.timeSinceLastUpdate = 0;
         this.lastTime = 0;
 
@@ -116,13 +116,19 @@ export class BaseGridSimulation {
     }
 
     drawOnGrid(point) {
+        const cell = this.cellAt(point);
+        if (cell) {
+            this.grid[cell.y][cell.x] = 1;
+            this.render();
+        }
+    }
+
+    /** The grid cell under a mouse or touch point, or null outside the grid. */
+    cellAt(point) {
         const rect = this.canvas.getBoundingClientRect();
         const x = Math.floor((point.clientX - rect.left) / this.config.cellSize);
         const y = Math.floor((point.clientY - rect.top) / this.config.cellSize);
-        if (x >= 0 && x < this.cols && y >= 0 && y < this.rows) {
-            this.grid[y][x] = 1;
-            this.render();
-        }
+        return x >= 0 && x < this.cols && y >= 0 && y < this.rows ? { x, y } : null;
     }
     
     // --- Simulation Logic (to be implemented by child) ---
