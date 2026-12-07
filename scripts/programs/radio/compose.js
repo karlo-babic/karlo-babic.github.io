@@ -90,7 +90,7 @@ export function compose(id) {
         const prng = rng.fork('part', part.name);
         const { events, label = '', sound = part.def.sound } = part.def.compose(context(song, part, prng.fork('compose')));
         Object.assign(part, { events, label, sound });
-        if (sound !== 'kit') part.patch = makePatch(prng.fork('sound'), sound, style);
+        if (sound !== 'kit') part.patch = makePatch(prng.fork('sound'), sound, style, { lowEnd: !!part.def.lowEnd });
     }
 
     Object.assign(song, cut(rng.fork('cuts'), song));

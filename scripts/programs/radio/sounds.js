@@ -13,8 +13,10 @@
  *   level:   loudness compensation
  *
  * Instruments come in families grouped by sound world (era), so a song's
- * instruments usually belong together. synth.js is the only code that
- * turns these descriptions into audio.
+ * instruments usually belong together. Every patch then gets general
+ * modifiers (envelope pace, filter, sub and octave layers, unison, breath,
+ * vibrato), so a family sounds different from song to song. synth.js is the
+ * only code that turns these descriptions into audio.
  */
 import { ERAS } from './style.js';
 
@@ -84,15 +86,36 @@ const KINDS = {
 const LOUDNESS = { sine: 1, triangle: 0.95, square: 0.5, sawtooth: 0.6, pulse: 0.6, harmonics: 0.75 };
 const waveName = w => (typeof w === 'string' ? w : w.pulse ? 'pulse' : 'harmonics');
 
-/** A patch for a kind ('bass', 'pad', ...) or a family name ('acidBass'), shaped by the song's style. */
-export function makePatch(rng, kind, style) {
+/**
+ * A patch for a kind ('bass', 'pad', ...) or a family name ('acidBass'),
+ * shaped by the song's style. lowEnd: the part plays the bass register, so
+ * it gets no sub layer.
+ */
+export function makePatch(rng, kind, style, { lowEnd = false } = {}) {
     const era = rng.chance(0.75) ? style.era : rng.pick(ERAS);
     const family = KINDS[kind] ? rng.pick(KINDS[kind][era]) : kind;
-    const patch = FAMILIES[family](rng, 0.6 + style.brightness * 0.8);
+    const patch = modify(rng.fork('modifiers'), FAMILIES[family](rng, 0.6 + style.brightness * 0.8), lowEnd);
     const total = patch.osc.reduce((sum, o) => sum + (o.gain ?? 1), 0);
     const loud = patch.osc.reduce((sum, o) => sum + (o.gain ?? 1) * LOUDNESS[waveName(o.wave)], 0) / total;
     patch.level = patch.level / loud / Math.sqrt(total) * (patch.filter && patch.filter.base < 1000 ? 1.3 : 1);
     return { family, ...patch };
+}
+
+/** General modifiers on top of a family's patch, each drawn independently. */
+function modify(rng, patch, lowEnd) {
+    const octaves = range => Math.pow(2, rng.float(-range, range));
+    const pace = octaves(0.8); // the whole envelope slower or quicker
+    const out = { ...patch, osc: patch.osc.map(o => ({ ...o })), env: { ...patch.env, a: patch.env.a * pace, d: patch.env.d * pace, r: patch.env.r * pace } };
+    if (patch.filter) out.filter = { ...patch.filter, base: patch.filter.base * octaves(0.7), q: patch.filter.q * octaves(0.5) };
+    if (!lowEnd && rng.chance(0.25)) out.osc.push({ wave: 'sine', octave: -1, gain: rng.float(0.2, 0.5) });
+    if (rng.chance(0.2)) out.osc.push({ wave: rng.pick(['sine', 'triangle']), octave: 1, gain: rng.float(0.1, 0.3) });
+    if (rng.chance(0.25)) {
+        const spread = rng.float(5, 15);
+        out.osc.push(...patch.osc.map(o => ({ ...o, detune: (o.detune ?? 0) + spread })));
+    }
+    if (!patch.noise && rng.chance(0.15)) out.noise = rng.float(0.02, 0.08);
+    if (!patch.vibrato && rng.chance(0.15)) out.vibrato = vibrato(rng);
+    return out;
 }
 
 /** Drum and percussion sounds for one song. */

@@ -8,12 +8,16 @@
  */
 import { snap, scaleStep, fold, clashes } from './theory.js';
 
+/** Contour shapes over a motif (x from 0 to 1), in units of its span. */
 const SHAPES = {
     arch: x => 4 * x * (1 - x),
     valley: x => -4 * x * (1 - x),
     rise: x => x,
     fall: x => -x,
     wave: x => 6 * x * (1 - x) * (1 - 2 * x),
+    late: x => Math.sin(Math.PI * x * x), // climbs, peaks near the end, falls back
+    hover: () => 0,                       // circles one note
+    zigzag: x => 0.5 * Math.sin(4 * Math.PI * x),
 };
 
 /**
@@ -41,32 +45,68 @@ export function makeRhythm(rng, meter, bars, { density = 1, syncopation = 0.3, g
     });
 }
 
-/** A motif: rhythm plus a contour that mostly steps, follows a shape, and fills in after leaps. */
+/**
+ * A motif: a rhythm (makeRhythm's options) plus a contour. Further options:
+ *   range:              reach of the contour's shape (a multiple of a few scale steps)
+ *   repeat, skip, leap: how often a move repeats the note, skips a degree or
+ *                       leaps, against plain steps (weight 0.5)
+ *   cell, shift:        build the motif from its first `cell` steps, played
+ *                       over and over, `shift` degrees higher each time: an
+ *                       ostinato (0) or a sequence (see cellSizes)
+ */
 export function makeMotif(rng, meter, bars, opts = {}) {
-    const notes = makeRhythm(rng, meter, bars, opts);
+    const total = meter.steps * bars;
+    const cell = opts.cell || total;
+    const rhythm = makeRhythm(rng, meter, bars, opts)
+        .filter(n => n.at < cell)
+        .map(n => ({ at: n.at, len: Math.min(n.len, cell - n.at) }));
+    const notes = contour(rng, rhythm.length ? rhythm : [{ at: 0, len: cell }], opts);
+    const tiled = [];
+    for (let k = 0; k * cell < total; k++) {
+        for (const n of notes) tiled.push({ at: n.at + k * cell, len: n.len, deg: n.deg + k * (opts.shift ?? 0) });
+    }
+    for (const n of tiled) n.strong = meter.accent[n.at % meter.steps] >= 0.65;
+    return { bars, notes: tiled };
+}
+
+/** Degrees for `notes`: mostly towards a random shape, filling in after leaps. */
+function contour(rng, notes, { range = 1, repeat = 0.12, skip = 0.25, leap = 0.3 }) {
     const shape = SHAPES[rng.pick(Object.keys(SHAPES))];
-    const span = rng.int(2, 5) * (opts.range ?? 1);
-    const leap = opts.leap ?? 0.3;
+    const span = rng.int(2, 5) * range;
+    const sizes = [[0, repeat], [1, 0.5], [2, skip], [3, 0.25 * leap], [4, 0.2 * leap], [5, 0.1 * leap], [7, 0.05 * leap]];
     let deg = 0;
     let last = 0;
-    notes.forEach((note, i) => {
+    return notes.map((note, i) => {
         if (i > 0) {
             let move;
             if (Math.abs(last) >= 3) {
                 move = -Math.sign(last) * rng.int(1, 2); // gap fill
             } else {
                 const target = span * shape(i / (notes.length - 1));
-                const size = rng.weighted([[0, 0.12], [1, 0.5], [2, 0.25], [3, 0.25 * leap], [4, 0.2 * leap], [5, 0.1 * leap], [7, 0.05 * leap]]);
+                const size = rng.weighted(sizes);
                 const toward = Math.sign(target - deg) || rng.pick([-1, 1]);
                 move = size * (rng.chance(0.75) ? toward : -toward);
             }
             deg += move;
             last = move;
         }
-        note.deg = deg;
-        note.strong = meter.accent[note.at % meter.steps] >= 0.65;
+        return { ...note, deg };
     });
-    return { bars, notes };
+}
+
+/**
+ * Cell lengths (steps) that tile a motif of `bars` bars: shorter than the
+ * motif, dividing it, and starting every repetition on a pulse.
+ */
+export function cellSizes(meter, bars) {
+    const total = meter.steps * bars;
+    const pulses = new Set();
+    for (let b = 0; b < bars; b++) for (const s of meter.starts) pulses.add(b * meter.steps + s);
+    return [...pulses].filter(c => {
+        if (c === 0 || total % c) return false;
+        for (let at = c; at < total; at += c) if (!pulses.has(at)) return false;
+        return true;
+    });
 }
 
 /** A related motif: transposed, inverted, re-ended, or rhythmically altered. */

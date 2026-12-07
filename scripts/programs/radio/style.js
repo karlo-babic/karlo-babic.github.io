@@ -29,7 +29,7 @@ export function sampleStyle(id) {
         mood: 2 * u('mood') - 1,     // dark .. bright (scale choice)
         exotic: u('exotic'),         // familiar .. unusual (scales, meters, harmony)
         brightness: u('brightness'), // dull .. bright timbre
-        space: u('space'),           // dry and dense .. spacious (reverb, delay, sparseness)
+        space: u('space'),           // dry and dense .. spacious (reverb, delay, fewer parts)
         grit: u('grit'),             // clean .. dirty
         repetition: u('repetition'), // developing .. loop-based
         feel: u('feel'),             // sequenced and exact .. played and loose (timing, dynamics)
