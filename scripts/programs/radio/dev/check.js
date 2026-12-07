@@ -5,7 +5,8 @@
  *   determinism: the same id composes the same song;
  *   score:       every note has a positive length, every chord region
  *                follows the last, and the timeline ends with the song;
- *   events:      times inside the song, sane pitches, velocities, durations;
+ *   events:      times inside the song, sane pitches, velocities, durations,
+ *                drums the kit has;
  *   timing:      time runs forward, fills the duration, and stepAt inverts it;
  *   playback:    the player mounts, schedules and unmounts every song.
  *
@@ -15,7 +16,8 @@ import { compose } from '../compose.js';
 import { Player } from '../player.js';
 import { mockAudio } from './mock-audio.js';
 import { WORLDS } from '../worlds.js';
-import { FAMILIES, KITS } from '../sounds.js';
+import { FAMILIES } from '../sounds.js';
+import { KITS } from '../kits.js';
 
 const count = Number(process.argv[2] ?? 1000);
 const failures = [];
@@ -51,6 +53,7 @@ for (let id = 0; id < count; id++) {
     for (const e of song.events) {
         if (!(e.t >= 0 && e.t < song.duration)) fail(id, `event at ${e.t} s`);
         if (!e.drum && !(Number.isInteger(e.midi) && e.midi > 10 && e.midi < 120)) fail(id, `pitch ${e.midi}`);
+        if (e.drum && !song.kit.voices[e.drum]) fail(id, `no drum ${e.drum} in the kit`);
         if (!(e.vel >= 0 && e.vel <= 1.2) || !(e.d >= 0)) fail(id, `velocity ${e.vel} or duration ${e.d}`);
     }
 

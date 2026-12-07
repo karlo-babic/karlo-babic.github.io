@@ -110,7 +110,6 @@ function automate(rng, song, fx) {
 /** Seconds from the song's start until it is silent: the last release, then the reverb tail. */
 export function ringOut(song) {
     const lastEnd = Math.max(0, ...song.events.map(e => e.t + e.d));
-    const kit = song.kit.crash.decay * 1.5 + 0.05; // the longest drum sound
-    const release = Math.max(kit, ...song.parts.filter(p => p.patch).map(p => p.patch.env.r * 1.3 + 0.05));
+    const release = Math.max(song.kit.ring, ...song.parts.filter(p => p.patch).map(p => p.patch.env.r * 1.3 + 0.05));
     return lastEnd + release + song.fx.reverb.seconds;
 }

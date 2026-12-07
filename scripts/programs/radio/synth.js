@@ -1,5 +1,5 @@
 /**
- * Turns patch and kit descriptions (sounds.js) into Web Audio nodes.
+ * Turns patch and kit descriptions (sounds.js, kits.js) into Web Audio nodes.
  * One call per note; nodes free themselves when the note ends.
  */
 import { midiToFreq } from './theory.js';
@@ -263,96 +263,41 @@ export class Synth {
         return g;
     }
 
-    noiseHit(out, t, peak, decay, filterType, freq, q = 0.7, attack = 0.001) {
-        const ctx = this.ctx;
-        const src = ctx.createBufferSource();
-        src.buffer = this.noise;
-        src.loop = true;
-        const filter = ctx.createBiquadFilter();
-        filter.type = filterType;
-        filter.frequency.value = freq;
-        filter.Q.value = q;
-        const g = this.hitGain(t, peak, decay, attack);
-        src.connect(filter).connect(g).connect(out);
-        this.run([src], t, t + decay * 1.5 + 0.05, [g]);
-    }
-
-    toneHit(out, t, peak, decay, wave, f0, f1, bend) {
-        const ctx = this.ctx;
-        const osc = ctx.createOscillator();
-        osc.type = wave;
-        osc.frequency.setValueAtTime(f0, t);
-        if (f1 !== f0) osc.frequency.exponentialRampToValueAtTime(f1, t + bend);
-        const g = this.hitGain(t, peak, decay);
-        osc.connect(g).connect(out);
-        this.run([osc], t, t + decay * 1.5 + 0.05, [g]);
-    }
-
-    /** Square waves at inharmonic frequencies through one filter: cowbells, metallic hats. */
-    metalHit(out, t, peak, decay, freqs, filterType, freq) {
-        const ctx = this.ctx;
-        const filter = ctx.createBiquadFilter();
-        filter.type = filterType;
-        filter.frequency.value = freq;
-        const oscs = freqs.map(f => {
-            const o = ctx.createOscillator();
-            o.type = 'square';
-            o.frequency.value = f;
-            o.connect(filter);
-            return o;
-        });
-        const g = this.hitGain(t, peak, decay);
-        filter.connect(g).connect(out);
-        this.run(oscs, t, t + decay * 1.5 + 0.05, [g]);
-    }
-
+    /** Play drum `name` of the kit (kits.js): each of its layers, louder and brighter for higher velocity. */
     drum(kit, name, out, t, vel) {
-        const k = kit;
-        switch (name) {
-            case 'kick':
-                this.toneHit(out, t, vel * 1.1, k.kick.decay, k.kick.wave, k.kick.f0, k.kick.f1, k.kick.bend);
-                if (k.kick.click) this.noiseHit(out, t, vel * k.kick.click, 0.012, 'highpass', 2000);
-                break;
-            case 'snare':
-                this.toneHit(out, t, vel * k.snare.toneMix, k.snare.toneDecay, 'triangle', k.snare.tone * 1.3, k.snare.tone, 0.02);
-                this.noiseHit(out, t, vel * 0.6, k.snare.noiseDecay, 'bandpass', k.snare.color * brightness(vel), 0.8);
-                break;
-            case 'clap':
-                [0, 0.011, 0.022].forEach((dt, i) => this.noiseHit(out, t + dt, vel * 0.5, i === 2 ? 0.18 : 0.012, 'bandpass', 1200, 1.2));
-                break;
-            case 'rim':
-                this.toneHit(out, t, vel * 0.4, 0.03, 'triangle', 1700, 1700, 0);
-                this.noiseHit(out, t, vel * 0.2, 0.02, 'bandpass', 3000, 2);
-                break;
-            case 'hat': case 'open': {
-                const decay = name === 'hat' ? k.hat.closed : k.hat.open;
-                const cutoff = name === 'hat' ? k.hat.cutoff : k.hat.cutoff * 0.9;
-                if (k.hat.metal) this.metalHit(out, t, vel * 0.4, decay, k.hat.metal, 'highpass', cutoff);
-                else this.noiseHit(out, t, vel * (name === 'hat' ? 0.3 : 0.25), decay, 'highpass', cutoff);
-                break;
-            }
-            case 'crash':
-                this.noiseHit(out, t, vel * 0.3, k.crash.decay, 'highpass', k.crash.cutoff);
-                break;
-            case 'tomLow': case 'tomMid': case 'tomHigh': {
-                const f = k.tom * { tomLow: 1, tomMid: 1.33, tomHigh: 1.78 }[name];
-                this.toneHit(out, t, vel * 0.8, 0.3, 'sine', f * 1.6, f, 0.05);
-                break;
-            }
-            case 'conga': case 'congaLow': case 'bongo': {
-                const f = name === 'bongo' ? k.perc.bongo : k.perc.conga * (name === 'congaLow' ? 0.72 : 1);
-                this.toneHit(out, t, vel * 0.7, 0.2, 'sine', f * 1.15, f, 0.02);
-                break;
-            }
-            case 'clave':
-                this.toneHit(out, t, vel * 0.35, 0.05, 'sine', k.perc.clave, k.perc.clave, 0);
-                break;
-            case 'cowbell':
-                this.metalHit(out, t, vel * 0.18, 0.3, [1, 1.48].map(m => k.perc.cowbell * m), 'bandpass', k.perc.cowbell * 2);
-                break;
-            case 'shaker':
-                this.noiseHit(out, t, vel * 0.15, 0.06, 'highpass', 6000, 0.7, 0.01);
-                break;
+        for (const layer of kit.voices[name] ?? []) this.layer(layer, out, t + (layer.at ?? 0), vel);
+    }
+
+    /** One drum layer: a pitched sweep, filtered noise, or square waves at inharmonic pitches. */
+    layer({ source, wave, from, to, bend, freqs, filter, decay, level, attack }, out, t, vel) {
+        const ctx = this.ctx;
+        const g = this.hitGain(t, vel * level, decay, attack);
+        let head = g;
+        if (filter) {
+            const f = ctx.createBiquadFilter();
+            f.type = filter.type;
+            f.frequency.value = Math.min(18000, filter.freq * brightness(vel));
+            f.Q.value = filter.q;
+            f.connect(g);
+            head = f;
         }
+        let sources;
+        if (source === 'noise') {
+            const src = ctx.createBufferSource();
+            src.buffer = this.noise;
+            src.loop = true;
+            sources = [src];
+        } else {
+            sources = (source === 'metal' ? freqs : [from]).map(freq => {
+                const osc = ctx.createOscillator();
+                osc.type = source === 'metal' ? 'square' : wave;
+                osc.frequency.setValueAtTime(freq, t);
+                if (source === 'tone' && to !== from) osc.frequency.exponentialRampToValueAtTime(to, t + bend);
+                return osc;
+            });
+        }
+        sources.forEach(src => src.connect(head));
+        g.connect(out);
+        this.run(sources, t, t + decay * 1.5 + 0.05, [g]);
     }
 }
