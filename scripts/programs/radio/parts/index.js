@@ -13,7 +13,8 @@
  *   sitsOutBreaks: drops out of breakdowns
  *   echoes:        plays the theme in intros, breaks and outros that have no melody
  *   makesRoom:     moves down out of a melody's way
- * compose(ctx) returns { events, label?, sound? }: events in steps, { at, len, midi, vel, slide?, offset? }
+ * compose(ctx) returns { events, label?, sound? }: events in steps, { at, len, midi, vel, slide?, glide?, offset? }
+ * (slide: the pitch to glide from, over glide seconds or the patch's; offset: seconds off the step)
  * or { at, drum, vel }; a label for the song summary; a sound kind replacing the default.
  * A part with several idioms keeps them in a table of { weight, ... } and picks one with ctx.choose
  * (so song types can lean on them, types.js).

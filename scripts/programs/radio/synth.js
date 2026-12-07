@@ -117,8 +117,8 @@ export class Synth {
         return { src, pitch: src.frequency, scale: 1 };
     }
 
-    /** Play one note of `patch` into `out`. slideFrom: MIDI pitch to glide from. */
-    note(patch, out, t, dur, midi, vel, slideFrom) {
+    /** Play one note of `patch` into `out`. slideFrom: MIDI pitch to glide from, over `glide` seconds. */
+    note(patch, out, t, dur, midi, vel, slideFrom, glide = patch.glide) {
         const ctx = this.ctx;
         const f = midiToFreq(midi);
         const { a, d, s, r } = patch.env;
@@ -212,9 +212,9 @@ export class Synth {
             const mult = Math.pow(2, o.octave ?? 0);
             const { src, pitch, scale } = this.source(o.wave, f * mult);
             const hz = freq => freq * mult * scale;
-            if (slideFrom !== undefined && patch.glide) {
+            if (slideFrom !== undefined && glide) {
                 pitch.setValueAtTime(hz(midiToFreq(slideFrom)), t);
-                pitch.exponentialRampToValueAtTime(hz(f), t + patch.glide);
+                pitch.exponentialRampToValueAtTime(hz(f), t + glide);
             } else {
                 pitch.setValueAtTime(hz(f), t);
             }

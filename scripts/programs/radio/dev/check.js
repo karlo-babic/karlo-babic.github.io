@@ -3,7 +3,7 @@
  *
  *   data:        every family and kit a sound world names exists;
  *   determinism: the same id composes the same song;
- *   score:       every note has a positive length, every chord region
+ *   score:       every note has a positive length and one of the twelve notes, every chord region
  *                follows the last, and the timeline ends with the song;
  *   events:      times inside the song, sane pitches, velocities, durations,
  *                drums the kit has;
@@ -41,7 +41,10 @@ for (let id = 0; id < count; id++) {
     if (compose(id).summary !== song.summary) fail(id, 'not deterministic');
 
     for (const part of song.parts) {
-        for (const e of part.events) if (!e.drum && !(e.len > 0)) fail(id, `${part.name}: length ${e.len} at step ${e.at}`);
+        for (const e of part.events) {
+            if (!e.drum && !(e.len > 0)) fail(id, `${part.name}: length ${e.len} at step ${e.at}`);
+            if (!e.drum && !Number.isInteger(e.midi)) fail(id, `${part.name}: pitch ${e.midi} off the twelve notes`);
+        }
     }
     song.chords.forEach((r, i) => {
         const prev = song.chords[i - 1];
@@ -52,7 +55,7 @@ for (let id = 0; id < count; id++) {
 
     for (const e of song.events) {
         if (!(e.t >= 0 && e.t < song.duration)) fail(id, `event at ${e.t} s`);
-        if (!e.drum && !(Number.isInteger(e.midi) && e.midi > 10 && e.midi < 120)) fail(id, `pitch ${e.midi}`);
+        if (!e.drum && !(e.midi > 10 && e.midi < 120)) fail(id, `pitch ${e.midi}`);
         if (e.drum && !song.kit.voices[e.drum]) fail(id, `no drum ${e.drum} in the kit`);
         if (!(e.vel >= 0 && e.vel <= 1.2) || !(e.d >= 0)) fail(id, `velocity ${e.vel} or duration ${e.d}`);
     }

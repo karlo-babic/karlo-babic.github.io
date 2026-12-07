@@ -14,6 +14,8 @@
  *   tempo    tempo changes (timing.js)
  *   fx       insert effects (mix.js)
  *   ending   endings (cuts.js)
+ *   tuning   tunings (tuning.js)
+ *   ornament melodic ornaments (ornaments.js)
  *   <part>   that part's idioms, by the part's name (counter: { canon })
  *
  * A new type is an entry here; a new kind of choice is one bias() lookup
@@ -27,7 +29,10 @@ export const TYPES = {
     free: {
         weight: 1,
         style: { energy: [0, 0.45], feel: [0.6, 1] },
-        bias: { part: { drums: 0, perc: 0, cloud: 4, loops: 3 }, tempo: { drift: 40 }, ending: { dissolve: 3, fade: 2, hit: 0.2 } },
+        bias: {
+            part: { drums: 0, perc: 0, cloud: 4, loops: 3 }, tempo: { drift: 40 }, ending: { dissolve: 3, fade: 2, hit: 0.2 },
+            tuning: { warped: 2, just: 1.5 }, ornament: { scoop: 2, grace: 1.5 },
+        },
     },
 
     /** A drone: one chord through the whole piece, and sounds changing over it. */
@@ -37,6 +42,7 @@ export const TYPES = {
         bias: {
             harmony: { static: 200 }, part: { drone: 10, pad: 2, loops: 4, cloud: 2, chords: 0.3, drums: 0.3 },
             role: { stage: 4 }, move: { contrast: 0.3 }, ending: { dissolve: 3, fade: 2, hit: 0.2 },
+            tuning: { just: 3, septimal: 2, equal: 0.5 },
         },
     },
 
@@ -51,7 +57,7 @@ export const TYPES = {
     canon: {
         weight: 1,
         style: { complexity: [0.3, 1], space: [0, 0.8] },
-        bias: { part: { lead: 30, counter: 30 }, counter: { canon: 300 } },
+        bias: { part: { lead: 30, counter: 30 }, counter: { canon: 300 }, ornament: { mordent: 2, trill: 2, turn: 2 } },
     },
 };
 

@@ -5,9 +5,9 @@
  * Pipeline: style (type, world, axes: style.js) -> meter, key, harmonic plan,
  * tempo -> form (fitted to the slot) -> chord timeline -> palette and kit ->
  * ensemble -> arrangement -> ending kind -> parts
- * -> cuts (cuts.js: pushes, stops, ending) -> timing (timing.js: swing and
- * tempo changes) -> performance (perform.js): a flat, time-sorted event list
- * in seconds -> mix (mix.js).
+ * -> cuts (cuts.js: pushes, stops, ending) -> ornaments (ornaments.js) ->
+ * timing (timing.js: swing and tempo changes) -> performance (perform.js): a
+ * flat, time-sorted event list in seconds -> mix (mix.js).
  */
 import { Rng, hash } from './rng.js';
 import { SLOT_SECONDS } from './clock.js';
@@ -21,9 +21,11 @@ import { chooseEnsemble, placeRegisters } from './parts/index.js';
 import { makePatch } from './sounds.js';
 import { makeKit } from './kits.js';
 import { pickPalette } from './worlds.js';
+import { pickTuning } from './tuning.js';
 import { bias } from './types.js';
 import { cut, pickEnding } from './cuts.js';
 import { mix, ringOut } from './mix.js';
+import { ornament } from './ornaments.js';
 import { timing } from './timing.js';
 import { perform } from './perform.js';
 
@@ -62,6 +64,7 @@ export function compose(id) {
     };
     song.chords = buildTimeline(rng.fork('harmony'), song);
     song.palette = pickPalette(rng.fork('palette'), style);
+    song.tuning = pickTuning(rng.fork('tuning'), song);
     song.kit = makeKit(rng.fork('kit'), song);
 
     const defs = chooseEnsemble(rng.fork('ensemble'), style);
@@ -87,6 +90,7 @@ export function compose(id) {
     }
 
     Object.assign(song, cut(rng.fork('cuts'), song));
+    song.ornaments = ornament(rng.fork('ornaments'), song);
     Object.assign(song, timing(rng.fork('timing'), song));
     /** What is going on `seconds` into the song: { step, chord, section } (swing ignored). */
     song.at = seconds => {
@@ -155,6 +159,6 @@ function describe(song) {
     const parts = song.parts.map(p => `${p.name}${p.label ? `:${p.label}` : ''}(${p.patch?.family ?? song.kit.family})`);
     return `#${song.id} · ${song.style.type} · ${NOTE_NAMES[song.key.root]} ${song.key.scale.name} · ${song.meter.name} @ ${Math.round(song.bpm)}${song.tempo.map(t => ` ${t}`).join('')}`
         + `${song.swing ? ' swing' : ''} · ${song.sections.map(s => `${s.role}:${s.material}${s.bars}`).join(' ')}`
-        + ` · ${song.plan.method} harmony${harmony ? ` (${harmony})` : ''} · ${song.palette.map(([w]) => w).join('+')}${effects ? ` (${effects})` : ''}`
-        + ` · ${parts.join(', ')}${song.stops.length ? ` · stops: ${tags(song.stops)}` : ''} · ending: ${song.ending}`;
+        + ` · ${song.plan.method} harmony${harmony ? ` (${harmony})` : ''} · ${song.palette.map(([w]) => w).join('+')}${song.tuning.name === 'equal' ? '' : `, ${song.tuning.name} tuning`}${effects ? ` (${effects})` : ''}`
+        + ` · ${parts.join(', ')}${song.stops.length ? ` · stops: ${tags(song.stops)}` : ''}${song.ornaments.length ? ` · ornaments: ${song.ornaments.join(', ')}` : ''} · ending: ${song.ending}`;
 }

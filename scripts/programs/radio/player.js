@@ -62,7 +62,7 @@ export class Player {
         const part = deck.song.parts[ev.part];
         const bus = deck.mixer.buses[ev.part];
         if (ev.drum) this.synth.drum(deck.song.kit, ev.drum, bus, t, ev.vel);
-        else this.synth.note(part.patch, bus, t, ev.d, ev.midi, ev.vel, ev.slide);
+        else this.synth.note(part.patch, bus, t, ev.d, ev.midi, ev.vel, ev.slide, ev.glide);
         if (ev.drum === 'kick' && deck.mixer.duck) this.pump(deck.mixer.duck.gain, deck.song.fx.pump, t);
         this.heard.push({ t, part: part.name, role: part.role, midi: ev.midi, drum: ev.drum, vel: ev.vel });
         if (this.heard.length > 4000) this.heard.splice(0, 2000);

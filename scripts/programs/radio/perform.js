@@ -1,6 +1,7 @@
 /**
  * Performance: the score (events in steps, per part) becomes one time-sorted
- * list of events in seconds, which is what the player schedules.
+ * list of events in seconds, which is what the player schedules. Pitches
+ * become sounding pitches here, in the song's tuning (tuning.js).
  *
  * This is where the players' feel lives. Every voice (a pitched part, or one
  * drum of a kit) leans steadily ahead of or behind the beat: a laid-back
@@ -27,6 +28,7 @@ export function perform(rng, song) {
     const end = song.duration;
     const loose = song.style.feel;
     const swell = swells(rng.fork('swells'), song);
+    const { tune } = song.tuning;
     const events = [];
     song.parts.forEach((part, index) => {
         const r = rng.fork(part.name);
@@ -42,7 +44,10 @@ export function perform(rng, song) {
             if (t >= end) continue;
             const d = e.drum ? 0 : Math.min(song.time(e.at + e.len) - song.time(e.at), end + 1 - t);
             const vel = e.vel * swell(e.at) * (1 + (2 * hand.next() - 1) * VEL_SCATTER * loose);
-            events.push({ t, d, part: index, midi: e.midi, vel: clamp(vel, 0, 1.2), drum: e.drum, slide: e.slide });
+            events.push({
+                t, d, part: index, vel: clamp(vel, 0, 1.2), drum: e.drum,
+                midi: e.drum ? undefined : tune(e.midi), slide: e.slide === undefined ? undefined : tune(e.slide), glide: e.glide,
+            });
         }
     });
     return events.sort((a, b) => a.t - b.t);
