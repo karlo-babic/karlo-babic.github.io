@@ -4,6 +4,11 @@
  */
 import { midiToFreq } from './theory.js';
 
+/** The longest a rendered plucked string lasts (s), the fade at its end (s), and how many are kept. */
+const STRING_SECONDS = 4;
+const STRING_FADE = 0.3;
+const STRING_CACHE = 64;
+
 /** Octaves a filter opens (and doublings of FM depth) per unit of velocity. */
 const VELOCITY_TONE = 1.5;
 
@@ -18,6 +23,7 @@ export class Synth {
     constructor(ctx) {
         this.ctx = ctx;
         this.waves = new Map();
+        this.strings = new Map();
         this.noise = this.makeNoise(2);
     }
 
@@ -64,6 +70,51 @@ export class Synth {
             this.waves.set(key, this.ctx.createPeriodicWave(real, imag));
         }
         osc.setPeriodicWave(this.waves.get(key));
+    }
+
+    /**
+     * A plucked string (Karplus-Strong): a burst of noise circulating in a
+     * delay line one period long, averaged with its neighbour on every pass,
+     * so the tone darkens as it fades. ring: seconds to fade by 60 dB (the
+     * averaging shortens high strings further). Rendered once per pitch with
+     * a whole number of samples per pass; returns the buffer and the playback
+     * rate that tunes it to `freq`.
+     */
+    string({ pick, ring }, freq) {
+        const key = `${pick}:${ring}:${freq.toFixed(2)}`;
+        if (!this.strings.has(key)) {
+            if (this.strings.size >= STRING_CACHE) this.strings.clear();
+            const rate = this.ctx.sampleRate;
+            const period = Math.max(2, Math.round(rate / freq - 0.5)); // averaging adds half a sample
+            const buffer = this.ctx.createBuffer(1, Math.floor(rate * Math.min(ring, STRING_SECONDS)), rate);
+            const y = buffer.getChannelData(0);
+            // The pluck: one period of noise, lowpassed by `pick`, centred and normalised.
+            const burst = y.subarray(0, period);
+            let smooth = 0;
+            for (let i = 0; i < period; i++) burst[i] = smooth += pick * (Math.random() * 2 - 1 - smooth);
+            const mean = burst.reduce((a, b) => a + b) / period;
+            const peak = Math.max(1e-6, ...burst.map(v => Math.abs(v - mean)));
+            for (let i = 0; i < period; i++) burst[i] = (burst[i] - mean) / peak;
+            const keep = Math.pow(10, -3 / (ring * freq)); // per pass
+            for (let i = period; i < y.length; i++) y[i] = keep * 0.5 * (y[i - period] + (y[i - period - 1] ?? 0));
+            const fade = Math.floor(rate * STRING_FADE);
+            for (let i = 0; i < fade; i++) y[y.length - 1 - i] *= i / fade;
+            this.strings.set(key, { buffer, rate: (freq * (period + 0.5)) / rate });
+        }
+        return this.strings.get(key);
+    }
+
+    /** A sound source for one oscillator of a patch: { src, pitch (its pitch param), scale (param value per Hz) }. */
+    source(wave, freq) {
+        if (wave.string) {
+            const src = this.ctx.createBufferSource();
+            const { buffer, rate } = this.string(wave.string, freq);
+            src.buffer = buffer;
+            return { src, pitch: src.playbackRate, scale: rate / freq };
+        }
+        const src = this.ctx.createOscillator();
+        this.setWave(src, wave);
+        return { src, pitch: src.frequency, scale: 1 };
     }
 
     /** Play one note of `patch` into `out`. slideFrom: MIDI pitch to glide from. */
@@ -141,22 +192,22 @@ export class Synth {
         }
 
         for (const o of patch.osc) {
-            const osc = ctx.createOscillator();
-            this.setWave(osc, o.wave);
             const mult = Math.pow(2, o.octave ?? 0);
+            const { src, pitch, scale } = this.source(o.wave, f * mult);
+            const hz = freq => freq * mult * scale;
             if (slideFrom !== undefined && patch.glide) {
-                osc.frequency.setValueAtTime(midiToFreq(slideFrom) * mult, t);
-                osc.frequency.exponentialRampToValueAtTime(f * mult, t + patch.glide);
+                pitch.setValueAtTime(hz(midiToFreq(slideFrom)), t);
+                pitch.exponentialRampToValueAtTime(hz(f), t + patch.glide);
             } else {
-                osc.frequency.setValueAtTime(f * mult, t);
+                pitch.setValueAtTime(hz(f), t);
             }
-            osc.detune.value = o.detune ?? 0;
-            if (fmGain) fmGain.connect(osc.frequency);
-            if (vibGain) vibGain.connect(osc.detune);
+            src.detune.value = o.detune ?? 0;
+            if (fmGain && !o.wave.string) fmGain.connect(src.frequency);
+            if (vibGain) vibGain.connect(src.detune);
             const g = ctx.createGain();
             g.gain.value = o.gain ?? 1;
-            osc.connect(g).connect(head);
-            sources.push(osc);
+            src.connect(g).connect(head);
+            sources.push(src);
         }
 
         if (patch.noise) {
@@ -172,12 +223,18 @@ export class Synth {
         this.run(sources, t, stop, owned);
     }
 
+    /**
+     * Start `sources` at t and stop them at `stop` (noise from a random point
+     * of the looping noise buffer); when the last of them has ended, disconnect
+     * the `tail` nodes. A plucked string ends by itself when its buffer does.
+     */
     run(sources, t, stop, tail) {
+        const end = src => (src.buffer && !src.loop ? Math.min(stop, t + src.buffer.duration) : stop);
         sources.forEach(src => {
-            if (src.buffer) src.start(t, Math.random() * 1.5); else src.start(t);
+            if (src.buffer === this.noise) src.start(t, Math.random() * this.noise.duration); else src.start(t);
             src.stop(stop);
         });
-        sources[sources.length - 1].onended = () => tail.forEach(n => n.disconnect());
+        sources.reduce((a, b) => (end(b) > end(a) ? b : a)).onended = () => tail.forEach(n => n.disconnect());
     }
 
     /** A percussive envelope on a fresh gain node. */
@@ -193,6 +250,7 @@ export class Synth {
         const ctx = this.ctx;
         const src = ctx.createBufferSource();
         src.buffer = this.noise;
+        src.loop = true;
         const filter = ctx.createBiquadFilter();
         filter.type = filterType;
         filter.frequency.value = freq;

@@ -47,7 +47,7 @@ export function compose(id) {
 
     const song = {
         id, style, meter, key, plan, duration,
-        form: form.name, phrase: form.phrase, sections: form.sections,
+        phrase: form.phrase, sections: form.sections,
         bars, steps, stepDur, swing, swingUnit,
         bpm: 60 / (stepDur * meter.pulse),
         /** Sixteenths are slow enough to be heard as distinct notes. */
@@ -152,7 +152,7 @@ function describe(song) {
     const effects = tags([fx.delay && 'delay', fx.pump && 'pump', fx.modulation?.kind, fx.drive && 'drive', fx.crush && 'crush']);
     const parts = song.parts.map(p => `${p.name}${p.label ? `:${p.label}` : ''}(${p.patch?.family ?? song.kit.family})`);
     return `#${song.id} · ${NOTE_NAMES[song.key.root]} ${song.key.scale.name} · ${song.meter.name} @ ${Math.round(song.bpm)}`
-        + `${song.swing ? ' swing' : ''} · ${song.form} (${song.sections.map(s => s.material + s.bars).join(' ')})`
+        + `${song.swing ? ' swing' : ''} · ${song.sections.map(s => `${s.role}:${s.material}${s.bars}`).join(' ')}`
         + ` · ${song.plan.method} harmony${harmony ? ` (${harmony})` : ''} · ${song.style.era}${effects ? ` (${effects})` : ''}`
         + ` · ${parts.join(', ')}${song.stops.length ? ` · stops: ${tags(song.stops)}` : ''} · ending: ${song.ending}`;
 }

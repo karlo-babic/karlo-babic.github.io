@@ -3,7 +3,8 @@
  *
  *   osc:     [{ wave, detune (cents), octave, gain }]
  *            wave = 'sine' | 'triangle' | 'square' | 'sawtooth' | { pulse: duty } | { harmonics: [...] }
- *   fm:      { ratio, index, decay, sustain }      frequency modulation of every oscillator
+ *                 | { string: { pick (brightness of the pluck, 0-1), ring (seconds to fade) } }
+ *   fm:      { ratio, index, decay, sustain }      frequency modulation of every oscillator but strings
  *   noise:   level of breath noise
  *   filter:  { type, base (Hz), track (x note frequency), q, env (octaves), decay (s) }
  *   env:     { a, d, s, r }                         amplitude ADSR (seconds, sustain 0-1)
@@ -32,6 +33,7 @@ import { ERAS } from './style.js';
 
 const P = over => ({ osc: [{ wave: 'sine' }], env: { a: 0.005, d: 0.2, s: 0.7, r: 0.12 }, level: 1, ...over });
 const pulse = r => ({ pulse: r.pick([0.125, 0.25, 0.5]) });
+const string = (pick, ring) => ({ string: { pick, ring } });
 const vibrato = (r, depth = 1) => ({ rate: r.float(4.5, 6.5), depth: r.float(6, 18) * depth, delay: r.float(0.15, 0.4) });
 
 const FAMILIES = {
@@ -42,6 +44,7 @@ const FAMILIES = {
     subBass: () => P({ osc: [{ wave: 'sine' }, { wave: 'triangle', gain: 0.35 }], env: { a: 0.005, d: 0.3, s: 0.85, r: 0.08 } }),
     fmBass: r => P({ osc: [{ wave: 'sine' }], fm: { ratio: r.pick([1, 1, 2, 0.5]), index: r.float(1.5, 4), decay: r.float(0.1, 0.35), sustain: 0.15 }, env: { a: 0.003, d: 0.3, s: 0.5, r: 0.06 } }),
     pluckBass: (r, b) => P({ osc: [{ wave: 'triangle' }, { wave: 'sawtooth', gain: 0.3 }], filter: { type: 'lowpass', base: r.float(400, 900) * b, track: 1, q: 1, env: 2, decay: 0.15 }, env: { a: 0.002, d: 0.6, s: 0.25, r: 0.1 } }),
+    stringBass: r => P({ osc: [{ wave: string(r.float(0.15, 0.35), r.float(1.5, 3)) }], env: { a: 0.002, d: r.float(0.8, 1.5), s: 0, r: 0.15 } }),
     acidBass: r => P({ osc: [{ wave: r.pick(['sawtooth', 'square']) }], filter: { type: 'lowpass', base: r.float(250, 500), track: 1, q: r.float(10, 18), env: r.float(2.5, 4.5), decay: r.float(0.12, 0.25) }, env: { a: 0.002, d: 0.2, s: 0.7, r: 0.04 }, glide: r.float(0.04, 0.08) }),
 
     // the low background drone
@@ -67,6 +70,9 @@ const FAMILIES = {
     brass: (r, b) => P({ osc: [{ wave: 'sawtooth' }, { wave: 'sawtooth', detune: r.float(5, 10) }], filter: { type: 'lowpass', base: r.float(600, 1400) * b, track: 1, q: 1.5, env: 1.5, decay: 0.25 }, env: { a: r.float(0.03, 0.07), d: 0.3, s: 0.75, r: 0.15 } }),
     ePiano: r => P({ osc: [{ wave: 'sine' }, { wave: 'sine', octave: 1, gain: 0.15 }], fm: { ratio: 1, index: r.float(1, 2.5), decay: r.float(0.3, 0.8), sustain: 0.1 }, env: { a: 0.002, d: r.float(1.2, 2.5), s: 0.15, r: 0.35 } }),
     marimba: r => P({ osc: [{ wave: 'sine' }], fm: { ratio: 4, index: r.float(1, 2), decay: r.float(0.03, 0.06), sustain: 0 }, env: { a: 0.001, d: r.float(0.3, 0.6), s: 0, r: 0.15 } }),
+    nylon: (r, b) => P({ osc: [{ wave: string(r.float(0.25, 0.5), r.float(2, 4)) }], filter: { type: 'lowpass', base: r.float(2500, 5000) * b, track: 0, q: 0.7, env: 0.5, decay: 0.3 }, env: { a: 0.002, d: r.float(1.5, 3), s: 0, r: 0.3 } }),
+    steel: (r, b) => P({ osc: [{ wave: string(r.float(0.6, 0.9), r.float(3, 6)) }, { wave: string(r.float(0.6, 0.9), 3), octave: r.chance(0.4) ? 1 : 0, detune: r.float(3, 8), gain: 0.6 }], filter: { type: 'lowpass', base: r.float(4000, 8000) * b, track: 0, q: 0.7, env: 0.5, decay: 0.2 }, env: { a: 0.001, d: r.float(1.5, 3), s: 0, r: 0.4 } }),
+    koto: r => P({ osc: [{ wave: string(r.float(0.8, 1), r.float(1, 2)) }], env: { a: 0.001, d: r.float(0.8, 1.6), s: 0, r: 0.25 }, glide: r.float(0.05, 0.12) }),
     harp: (r, b) => P({ osc: [{ wave: 'triangle' }, { wave: 'sine', octave: 1, gain: 0.3 }], filter: { type: 'lowpass', base: r.float(2000, 4000) * b, track: 0, q: 0.7, env: 1, decay: 0.2 }, env: { a: 0.002, d: r.float(0.8, 1.5), s: 0, r: 0.5 } }),
 
     // leads
@@ -84,17 +90,17 @@ const FAMILIES = {
 };
 
 const KINDS = {
-    bass:  { chip: ['chipBass'], analog: ['sawBass', 'squareBass', 'subBass'], fm: ['fmBass'], organic: ['pluckBass', 'subBass'] },
+    bass:  { chip: ['chipBass'], analog: ['sawBass', 'squareBass', 'subBass'], fm: ['fmBass'], organic: ['pluckBass', 'subBass', 'stringBass'] },
     pad:   { chip: ['chipPad'], analog: ['strings', 'warmPad'], fm: ['fmPad', 'glassPad'], organic: ['organ', 'choir'] },
-    keys:  { chip: ['chipKeys'], analog: ['pluck', 'brass'], fm: ['ePiano', 'marimba'], organic: ['ePiano', 'harp', 'organ', 'marimba'] },
-    pluck: { chip: ['chipKeys'], analog: ['pluck'], fm: ['marimba', 'ePiano'], organic: ['harp', 'marimba'] },
-    lead:  { chip: ['chipLead'], analog: ['sawLead', 'squareLead'], fm: ['fmLead'], organic: ['flute', 'softLead'] },
+    keys:  { chip: ['chipKeys'], analog: ['pluck', 'brass'], fm: ['ePiano', 'marimba'], organic: ['ePiano', 'harp', 'organ', 'marimba', 'nylon', 'steel'] },
+    pluck: { chip: ['chipKeys'], analog: ['pluck'], fm: ['marimba', 'ePiano'], organic: ['harp', 'marimba', 'nylon', 'steel', 'koto'] },
+    lead:  { chip: ['chipLead'], analog: ['sawLead', 'squareLead'], fm: ['fmLead'], organic: ['flute', 'softLead', 'koto'] },
     bell:  { chip: ['chipBell'], analog: ['fmBell'], fm: ['fmBell', 'glock'], organic: ['glock', 'marimba'] },
 };
 
 // Rough loudness of each waveform, so bright waves don't drown soft ones.
-const LOUDNESS = { sine: 1, triangle: 0.95, square: 0.5, sawtooth: 0.6, pulse: 0.6, harmonics: 0.75 };
-const waveName = w => (typeof w === 'string' ? w : w.pulse ? 'pulse' : 'harmonics');
+const LOUDNESS = { sine: 1, triangle: 0.95, square: 0.5, sawtooth: 0.6, pulse: 0.6, harmonics: 0.75, string: 0.8 };
+const waveName = w => (typeof w === 'string' ? w : w.pulse ? 'pulse' : w.string ? 'string' : 'harmonics');
 
 /**
  * A patch for a kind ('bass', 'pad', ...) or a family name ('acidBass'),
