@@ -35,8 +35,10 @@ import lead from './lead.js';
 import counter from './counter.js';
 import riff from './riff.js';
 import bells from './bells.js';
+import cloud from './cloud.js';
+import loops from './loops.js';
 
-export const CATALOG = [drums, perc, bass, drone, pad, chords, arp, lead, counter, riff, bells];
+export const CATALOG = [drums, perc, bass, drone, pad, loops, chords, arp, lead, counter, riff, bells, cloud];
 
 /** Parts that can carry a song on their own (not only rhythm or bass). */
 const carries = def => def.role !== 'rhythm' && def.role !== 'foundation';

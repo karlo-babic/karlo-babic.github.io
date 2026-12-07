@@ -10,6 +10,7 @@
  */
 import { mod, clamp } from './theory.js';
 import { bias } from './types.js';
+import { ENDINGS } from './cuts.js';
 
 /**
  * Tempo changes: how likely each is for a song (times the song type's
@@ -19,7 +20,7 @@ import { bias } from './types.js';
 const CHANGES = {
     /** Slowing over the last bar or two into the final chord. */
     ritardando: {
-        likely: song => (song.ending === 'fade' ? 0 : 0.15 + 0.45 * song.style.feel),
+        likely: song => (ENDINGS[song.ending].fade ? 0 : 0.15 + 0.45 * song.style.feel),
         make: (rng, song) => {
             const low = rng.float(0.6, 0.85);
             const end = song.steps - song.meter.steps;

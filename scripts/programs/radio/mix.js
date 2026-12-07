@@ -8,6 +8,7 @@
 import { clamp } from './theory.js';
 import { WORLDS } from './worlds.js';
 import { bias } from './types.js';
+import { ENDINGS } from './cuts.js';
 
 /** Share of the song a fade-out ending takes. */
 const FADE = 0.12;
@@ -135,7 +136,7 @@ function automate(rng, song, fx) {
         if (sweep && rng.chance(sweep.chance)) tone.push(...sweep.curve(T(s.start), T(s.end), fx.tone));
     }
     const gain = [[0, 1]];
-    if (song.ending === 'fade') {
+    if (ENDINGS[song.ending].fade) {
         const last = song.sections[song.sections.length - 1];
         gain.push([Math.max(T(last.start), song.duration * (1 - FADE)), 1], [song.duration, 0]);
     }

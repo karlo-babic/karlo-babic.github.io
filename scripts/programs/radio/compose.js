@@ -22,7 +22,7 @@ import { makePatch } from './sounds.js';
 import { makeKit } from './kits.js';
 import { pickPalette } from './worlds.js';
 import { bias } from './types.js';
-import { cut } from './cuts.js';
+import { cut, pickEnding } from './cuts.js';
 import { mix, ringOut } from './mix.js';
 import { timing } from './timing.js';
 import { perform } from './perform.js';
@@ -77,7 +77,7 @@ export function compose(id) {
         };
     });
     arrange(rng.fork('arrange'), song);
-    song.ending = rng.fork('ending').weighted([['hit', 0.4], ['ring', 0.3], ['fade', 0.3]]);
+    song.ending = pickEnding(rng.fork('ending'), style);
 
     for (const part of song.parts) {
         const prng = rng.fork('part', part.name);

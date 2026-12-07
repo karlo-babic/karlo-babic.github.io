@@ -13,6 +13,7 @@
  *   part     parts joining the ensemble (parts/)
  *   tempo    tempo changes (timing.js)
  *   fx       insert effects (mix.js)
+ *   ending   endings (cuts.js)
  *   <part>   that part's idioms, by the part's name (counter: { canon })
  *
  * A new type is an entry here; a new kind of choice is one bias() lookup
@@ -26,21 +27,24 @@ export const TYPES = {
     free: {
         weight: 1,
         style: { energy: [0, 0.45], feel: [0.6, 1] },
-        bias: { part: { drums: 0, perc: 0 }, tempo: { drift: 40 } },
+        bias: { part: { drums: 0, perc: 0, cloud: 4, loops: 3 }, tempo: { drift: 40 }, ending: { dissolve: 3, fade: 2, hit: 0.2 } },
     },
 
     /** A drone: one chord through the whole piece, and sounds changing over it. */
     drone: {
         weight: 1,
         style: { energy: [0, 0.6], repetition: [0.4, 1] },
-        bias: { harmony: { static: 200 }, part: { drone: 10, pad: 2, chords: 0.3, drums: 0.3 }, role: { stage: 4 }, move: { contrast: 0.3 } },
+        bias: {
+            harmony: { static: 200 }, part: { drone: 10, pad: 2, loops: 4, cloud: 2, chords: 0.3, drums: 0.3 },
+            role: { stage: 4 }, move: { contrast: 0.3 }, ending: { dissolve: 3, fade: 2, hit: 0.2 },
+        },
     },
 
     /** A beat: drums and percussion up front, little melody. */
     beat: {
         weight: 1,
         style: { energy: [0.45, 1], space: [0, 0.6] },
-        bias: { part: { drums: 50, perc: 4, riff: 3, lead: 0.1, counter: 0, pad: 0.4 }, role: { drop: 3 } },
+        bias: { part: { drums: 50, perc: 4, riff: 3, lead: 0.1, counter: 0, pad: 0.4 }, role: { drop: 3 }, ending: { hit: 2 } },
     },
 
     /** A canon: a second voice imitates the melody, a bar or two behind. */

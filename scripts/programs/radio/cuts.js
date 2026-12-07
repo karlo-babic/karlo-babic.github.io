@@ -6,10 +6,30 @@
  *            harmony parts play its downbeat early too;
  *   stops:   before some sections the band falls silent, or only drums and
  *            melody carry on, or everyone plays one short hit;
- *   ending:  a final hit or a held final chord.
+ *   ending:  the way the song ends (ENDINGS).
  */
 import { snap } from './theory.js';
 import { chordAt } from './harmony.js';
+import { bias } from './types.js';
+
+/**
+ * Endings: how likely each is (times the song type's factor, types.js
+ * 'ending'), and how the band plays it. hold: how long the last downbeat
+ * sounds (steps), with nothing starting after it; fade: the mix fades the
+ * song out instead (mix.js); leave: the parts drop out one by one first.
+ */
+export const ENDINGS = {
+    /** One short hit on the last downbeat. */
+    hit: { weight: 0.4, hold: meter => meter.pulse * 2 },
+    /** A final chord, held for a bar and ringing out. */
+    ring: { weight: 0.3, hold: meter => meter.steps },
+    /** The band plays on as the song fades. */
+    fade: { weight: 0.3, fade: true },
+    /** The parts leave one by one, and the last rings out alone. */
+    dissolve: { weight: 0.3, hold: meter => meter.steps, leave: true },
+};
+
+export const pickEnding = (rng, style) => rng.choose(ENDINGS, null, bias(style, 'ending'));
 
 /** Parts that articulate the harmony, and so move with a pushed chord change. */
 const HARMONIC = new Set(['foundation', 'harmony']);
@@ -18,7 +38,7 @@ const HARMONIC = new Set(['foundation', 'harmony']);
 export function cut(rng, song) {
     followPushes(song);
     const stops = stop(rng.fork('stops'), song);
-    end(song);
+    end(rng.fork('ending'), song);
     return { stops };
 }
 
@@ -89,16 +109,18 @@ function silence(part, from, to, keepFirst = false) {
 }
 
 /**
- * A final hit or a held final chord (a fade needs nothing here): nothing starts
- * after the last downbeat, and everything sounding there is cut short (hit)
- * or held (ring). A pitched part still playing into the last bar, but not on
- * its downbeat, moves its last onset there, so melodies land instead of stopping.
+ * The ending (a fade needs nothing here): nothing starts after the last
+ * downbeat, and everything sounding there lasts as the ending holds it. A
+ * pitched part still playing into the last bar, but not on its downbeat,
+ * moves its last onset there, so melodies land instead of stopping.
  */
-function end(song) {
-    if (song.ending === 'fade') return;
+function end(rng, song) {
+    const ending = ENDINGS[song.ending];
+    if (ending.leave) leave(rng, song);
+    if (!ending.hold) return;
     const lastBar = song.steps - song.meter.steps;
     const home = chordAt(song.chords, lastBar);
-    const len = song.ending === 'hit' ? song.meter.pulse * 2 : song.meter.steps;
+    const len = ending.hold(song.meter);
     for (const part of song.parts) {
         const late = part.events.filter(e => e.at > lastBar && !e.drum);
         part.events = part.events.filter(e => e.at <= lastBar);
@@ -112,4 +134,19 @@ function end(song) {
             else if (e.at + e.len > lastBar) e.len = lastBar - e.at;
         }
     }
+}
+
+/**
+ * Parts drop out one by one at bar lines over the last section (at least the
+ * last four bars); one part, pitched if there is one, stays to the end.
+ */
+function leave(rng, song) {
+    const { meter } = song;
+    const lastBar = song.steps - meter.steps;
+    const from = Math.max(0, Math.min(song.sections[song.sections.length - 1].start, lastBar - 4 * meter.steps));
+    const order = rng.shuffle(song.parts.filter(p => p.events.some(e => e.at >= from)));
+    const stays = order.find(p => p.role !== 'rhythm') ?? order[order.length - 1];
+    const leaving = order.filter(p => p !== stays);
+    const bars = (lastBar - from) / meter.steps;
+    leaving.forEach((part, i) => silence(part, from + Math.floor(((i + 1) / (leaving.length + 1)) * bars) * meter.steps, song.steps));
 }
