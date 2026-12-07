@@ -4,12 +4,13 @@
  *
  * Pipeline: style -> meter, key, harmonic plan, tempo -> form (fitted to the
  * slot) -> chord timeline -> ensemble -> arrangement -> ending kind -> parts
- * -> cuts (cuts.js: pushes, stops, ending) -> performance (perform.js): a
- * flat, time-sorted event list in seconds -> mix (mix.js).
+ * -> cuts (cuts.js: pushes, stops, ending) -> timing (timing.js: swing and
+ * tempo changes) -> performance (perform.js): a flat, time-sorted event list
+ * in seconds -> mix (mix.js).
  */
 import { Rng, hash } from './rng.js';
 import { SLOT_SECONDS } from './clock.js';
-import { mod, clamp, NOTE_NAMES, pickKey } from './theory.js';
+import { clamp, NOTE_NAMES, pickKey } from './theory.js';
 import { pickMeter } from './meter.js';
 import { sampleStyle, pickTempo } from './style.js';
 import { planForm } from './form.js';
@@ -19,6 +20,7 @@ import { chooseEnsemble, placeRegisters } from './parts/index.js';
 import { makePatch, makeKit } from './sounds.js';
 import { cut } from './cuts.js';
 import { mix, ringOut } from './mix.js';
+import { timing } from './timing.js';
 import { perform } from './perform.js';
 
 /** Seconds of silence (and reverb tail) between songs. */
@@ -54,21 +56,7 @@ export function compose(id) {
         fine: stepDur >= 0.08,
         shared: {},
     };
-    // Swing warps time inside each pair of swing units: the first half stretches, the second shrinks.
-    song.time = step => {
-        if (!swing) return step * stepDur;
-        const cell = 2 * swingUnit;
-        const x = mod(step, cell);
-        const long = swingUnit * (1 + swing);
-        const warped = x < swingUnit ? x * (1 + swing) : long + (x - swingUnit) * (1 - swing);
-        return (step - x + warped) * stepDur;
-    };
     song.chords = buildTimeline(rng.fork('harmony'), song);
-    /** What is going on `seconds` into the song: { step, chord, section } (swing ignored). */
-    song.at = seconds => {
-        const step = clamp(Math.floor(seconds / stepDur), 0, steps - 1);
-        return { step, chord: chordAt(song.chords, step), section: song.sections.find(s => step < s.end) };
-    };
     song.kit = makeKit(rng.fork('kit'), style);
 
     const defs = chooseEnsemble(rng.fork('ensemble'), style);
@@ -94,6 +82,12 @@ export function compose(id) {
     }
 
     Object.assign(song, cut(rng.fork('cuts'), song));
+    Object.assign(song, timing(rng.fork('timing'), song));
+    /** What is going on `seconds` into the song: { step, chord, section } (swing ignored). */
+    song.at = seconds => {
+        const step = clamp(Math.floor(song.stepAt(seconds)), 0, steps - 1);
+        return { step, chord: chordAt(song.chords, step), section: song.sections.find(s => step < s.end) };
+    };
     song.events = perform(rng.fork('perform'), song);
     Object.assign(song, mix(rng.fork('mix'), song));
     song.ringOut = ringOut(song);
@@ -151,7 +145,7 @@ function describe(song) {
     ]);
     const effects = tags([fx.delay && 'delay', fx.pump && 'pump', fx.modulation?.kind, fx.drive && 'drive', fx.crush && 'crush']);
     const parts = song.parts.map(p => `${p.name}${p.label ? `:${p.label}` : ''}(${p.patch?.family ?? song.kit.family})`);
-    return `#${song.id} · ${NOTE_NAMES[song.key.root]} ${song.key.scale.name} · ${song.meter.name} @ ${Math.round(song.bpm)}`
+    return `#${song.id} · ${NOTE_NAMES[song.key.root]} ${song.key.scale.name} · ${song.meter.name} @ ${Math.round(song.bpm)}${song.tempo.map(t => ` ${t}`).join('')}`
         + `${song.swing ? ' swing' : ''} · ${song.sections.map(s => `${s.role}:${s.material}${s.bars}`).join(' ')}`
         + ` · ${song.plan.method} harmony${harmony ? ` (${harmony})` : ''} · ${song.style.era}${effects ? ` (${effects})` : ''}`
         + ` · ${parts.join(', ')}${song.stops.length ? ` · stops: ${tags(song.stops)}` : ''} · ending: ${song.ending}`;

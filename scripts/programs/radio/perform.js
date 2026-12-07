@@ -8,6 +8,10 @@
  * little in time and in velocity. Notes struck together (a chord) move
  * together. How loose the band plays is the style's feel axis: at 0 the music
  * is exactly on the grid, as from a sequencer.
+ *
+ * The band also shapes the dynamics across sections: toward the end of a
+ * section it may swell into a louder next section or fade into a quieter one
+ * (velocity also brightens the tone, synth.js).
  */
 import { clamp } from './theory.js';
 
@@ -16,9 +20,13 @@ const LEAN = 0.014;
 const SCATTER = 0.008;
 const VEL_SCATTER = 0.15;
 
+/** Velocity change per unit of energy change at the end of a swell. */
+const SWELL = 0.6;
+
 export function perform(rng, song) {
     const end = song.duration;
     const loose = song.style.feel;
+    const swell = swells(rng.fork('swells'), song);
     const events = [];
     song.parts.forEach((part, index) => {
         const r = rng.fork(part.name);
@@ -33,9 +41,32 @@ export function perform(rng, song) {
             const t = Math.max(0, song.time(e.at) + (e.offset ?? 0) + nudge);
             if (t >= end) continue;
             const d = e.drum ? 0 : Math.min(song.time(e.at + e.len) - song.time(e.at), end + 1 - t);
-            const vel = e.vel * (1 + (2 * hand.next() - 1) * VEL_SCATTER * loose);
+            const vel = e.vel * swell(e.at) * (1 + (2 * hand.next() - 1) * VEL_SCATTER * loose);
             events.push({ t, d, part: index, midi: e.midi, vel: clamp(vel, 0, 1.2), drum: e.drum, slide: e.slide });
         }
     });
     return events.sort((a, b) => a.t - b.t);
+}
+
+/**
+ * Velocity factor per step. Before a clear change of energy the band may
+ * move toward the next section over its last bar or two (at most half the
+ * section); a returning transition (same material, role and next material)
+ * is played the same way each time.
+ */
+function swells(rng, song) {
+    const { sections, meter } = song;
+    const ramps = [];
+    sections.slice(0, -1).forEach((s, i) => {
+        const next = sections[i + 1];
+        const change = next.energy - s.energy;
+        const r = rng.fork(s.material, s.role, next.material);
+        if (Math.abs(change) < 0.1 || !r.chance(0.6)) return;
+        const length = Math.min(r.int(1, 2), s.bars / 2) * meter.steps;
+        ramps.push({ from: s.end - length, to: s.end, change });
+    });
+    return step => {
+        const ramp = ramps.find(x => step >= x.from && step < x.to);
+        return ramp ? 1 + SWELL * ramp.change * ((step - ramp.from) / (ramp.to - ramp.from)) : 1;
+    };
 }
