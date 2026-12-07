@@ -151,6 +151,23 @@ export class Synth {
             head = filter;
         }
 
+        // Formants: parallel resonances between the sources and the filter; harder notes sound the upper ones more.
+        let entry = head;
+        if (patch.formants) {
+            entry = ctx.createGain();
+            const { from, to, glide } = patch.formants;
+            from.forEach(([freq, gain, bw], k) => {
+                const band = ctx.createBiquadFilter();
+                band.type = 'bandpass';
+                band.Q.value = freq / bw;
+                band.frequency.setValueAtTime(freq, t);
+                if (glide) band.frequency.linearRampToValueAtTime(to[k][0], t + glide);
+                const g = ctx.createGain();
+                g.gain.value = gain * (k ? brightness(vel) : 1);
+                entry.connect(band).connect(g).connect(head);
+            });
+        }
+
         let out2 = out;
         const owned = [amp]; // nodes this note created and may disconnect (never the shared bus)
         if (patch.tremolo) {
@@ -206,7 +223,7 @@ export class Synth {
             if (vibGain) vibGain.connect(src.detune);
             const g = ctx.createGain();
             g.gain.value = o.gain ?? 1;
-            src.connect(g).connect(head);
+            src.connect(g).connect(entry);
             sources.push(src);
         }
 
@@ -216,7 +233,7 @@ export class Synth {
             noise.loop = true;
             const g = ctx.createGain();
             g.gain.value = patch.noise;
-            noise.connect(g).connect(head);
+            noise.connect(g).connect(entry);
             sources.push(noise);
         }
 

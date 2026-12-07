@@ -27,6 +27,14 @@ export function degreeChord(key, degree, { size = 3, step = 2 } = {}) {
     return makeChord(mod(key.root + base, 12), tones, key.pcs);
 }
 
+/**
+ * A degree of a seven-note scale, as the degree at the same place in the
+ * key's scale: itself in seven-note scales, the nearest one in others. So
+ * progressions written in seven-note degrees (I IV V, a circle of fourths)
+ * work in any scale.
+ */
+const fromSeven = (key, degree) => Math.round((degree * key.scale.pcs.length) / 7);
+
 /** Degrees with stable chords (all degrees in scales that have none, like whole tone). */
 function goodDegrees(key, opts) {
     const all = key.scale.pcs.map((_, d) => d);
@@ -65,7 +73,7 @@ const GENERATORS = {
             while (degs.length < count) degs.push(rng.weighted(NEXT[degs[degs.length - 1]]));
             if (count === 1 || [1, 3, 4, 6].includes(degs[count - 1])) break; // loops back home
         }
-        return degs.map(d => degreeChord(key, d, opts));
+        return degs.map(d => degreeChord(key, fromSeven(key, d), opts));
     },
 
     vamp(rng, key, count, opts) {
@@ -102,7 +110,7 @@ const GENERATORS = {
 
     circle(rng, key, count, opts) {
         // Roots rise by fourths and land on the tonic: ... vi ii V I.
-        return Array.from({ length: count }, (_, i) => degreeChord(key, 3 * (i - count + 1), opts));
+        return Array.from({ length: count }, (_, i) => degreeChord(key, fromSeven(key, 3 * (i - count + 1)), opts));
     },
 
     planing(rng, key, count) {
@@ -234,15 +242,14 @@ function passing(rng, key, prog, opts, amount) {
 }
 
 function methodWeights(style, key, meter) {
-    const diatonic = key.scale.pcs.length === 7;
     const bluesy = key.scale.pcs.includes(7) && key.scale.pcs.includes(10) && ['4/4', '12/8'].includes(meter.name);
     return [
-        ['functional', diatonic ? 1.3 : 0],
-        ['vamp', 1],
+        ['functional', 1],
+        ['vamp', 0.9],
         ['pedal', 0.4 + (1 - style.complexity) * 0.5],
         ['walk', 0.9],
-        ['stepwise', diatonic ? 0.6 : 0.2],
-        ['circle', diatonic ? 0.5 : 0],
+        ['stepwise', 0.7],
+        ['circle', 0.7],
         ['planing', 0.15 + style.exotic * 0.6],
         ['blues', bluesy ? 0.8 : 0],
     ];
