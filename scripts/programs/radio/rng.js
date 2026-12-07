@@ -65,11 +65,13 @@ export class Rng {
 
     /**
      * Pick a key of `table`, whose entries are { weight, ... }: the weight is a
-     * number or a function of `arg`. Tables of idioms use this, so each idiom
-     * keeps its weight next to its definition.
+     * number or a function of `arg`, times the key's factor in `bias` if any.
+     * Tables of idioms use this, so each idiom keeps its weight next to its
+     * definition.
      */
-    choose(table, arg) {
-        return this.weighted(Object.entries(table).map(([name, { weight }]) => [name, typeof weight === 'function' ? weight(arg) : weight]));
+    choose(table, arg, bias = {}) {
+        const weight = (name, w) => (typeof w === 'function' ? w(arg) : w) * (bias[name] ?? 1);
+        return this.weighted(Object.entries(table).map(([name, entry]) => [name, weight(name, entry.weight)]));
     }
 
     shuffle(list) {

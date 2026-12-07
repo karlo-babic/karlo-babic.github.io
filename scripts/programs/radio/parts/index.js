@@ -15,13 +15,15 @@
  *   makesRoom:     moves down out of a melody's way
  * compose(ctx) returns { events, label?, sound? }: events in steps, { at, len, midi, vel, slide?, offset? }
  * or { at, drum, vel }; a label for the song summary; a sound kind replacing the default.
- * A part with several idioms keeps them in a table of { weight, ... } and picks one with rng.choose.
+ * A part with several idioms keeps them in a table of { weight, ... } and picks one with ctx.choose
+ * (so song types can lean on them, types.js).
  * Catalog order is composition order, so later parts can read earlier ones
  * through ctx.shared (bass locks to the kick, counter-melody follows the lead,
  * bells and counter-melody quote the lead's theme).
  * Adding an instrument means adding a file here and listing it in CATALOG.
  */
 import { clamp } from '../theory.js';
+import { bias } from '../types.js';
 import drums from './drums.js';
 import perc from './perc.js';
 import bass from './bass.js';
@@ -46,12 +48,13 @@ const carries = def => def.role !== 'rhythm' && def.role !== 'foundation';
  */
 export function chooseEnsemble(rng, style) {
     const size = 1 + Math.floor(8 * clamp(1 - style.space + rng.float(-0.1, 0.1), 0, 0.999));
+    const factors = bias(style, 'part');
     const chosen = new Set();
     const has = name => [...chosen].some(def => def.name === name);
     while (chosen.size < size) {
         const mustCarry = chosen.size === size - 1 && ![...chosen].some(carries);
         const options = CATALOG.filter(def => !chosen.has(def) && (!mustCarry || carries(def)));
-        chosen.add(rng.weighted(options.map(def => [def, def.likely(style, has)])));
+        chosen.add(rng.weighted(options.map(def => [def, def.likely(style, has) * (factors[def.name] ?? 1)])));
     }
     return CATALOG.filter(def => chosen.has(def));
 }

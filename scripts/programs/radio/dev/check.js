@@ -1,6 +1,7 @@
 /**
  * Checks that songs are well formed and play: node dev/check.js [count]
  *
+ *   data:        every family and kit a sound world names exists;
  *   determinism: the same id composes the same song;
  *   score:       every note has a positive length, every chord region
  *                follows the last, and the timeline ends with the song;
@@ -13,11 +14,20 @@
 import { compose } from '../compose.js';
 import { Player } from '../player.js';
 import { mockAudio } from './mock-audio.js';
+import { WORLDS } from '../worlds.js';
+import { FAMILIES, KITS } from '../sounds.js';
 
 const count = Number(process.argv[2] ?? 1000);
 const failures = [];
 const fail = (id, what) => failures.push(`#${id}: ${what}`);
 const near = (a, b) => Math.abs(a - b) < 1e-6;
+
+for (const [name, world] of Object.entries(WORLDS)) {
+    for (const [kind, list] of Object.entries(world)) {
+        if (!Array.isArray(list)) continue;
+        for (const family of list) if (!(kind === 'kits' ? KITS : FAMILIES)[family]) fail(name, `unknown ${kind === 'kits' ? 'kit' : 'family'} ${family}`);
+    }
+}
 
 const { ctx } = mockAudio();
 const player = new Player(ctx);

@@ -4,12 +4,13 @@
  *
  * Several unrelated harmonic languages are available (functional cadences,
  * modal vamps, pedal points, root walks, stepwise lines, circle of fifths,
- * chromatic planing, 12-bar blues); none is a default. Each progression
+ * chromatic planing, 12-bar blues, one static chord); none is a default. Each progression
  * then passes through a few shaping steps: chromatic colour (complex songs),
  * inversions and passing chords (songs that develop rather than loop), and
  * the whole timeline through pushes (chord changes arriving early).
  */
 import { mod, pcDistance, makeChord, transposeChord, transposePcs, consonance, alterScale } from './theory.js';
+import { bias } from './types.js';
 
 /** Chord built by stacking scale degrees (step 2 = thirds, step 3 = fourths). */
 export function degreeChord(key, degree, { size = 3, step = 2 } = {}) {
@@ -113,6 +114,11 @@ const GENERATORS = {
         return Array.from({ length: count }, (_, i) => degreeChord(key, fromSeven(key, 3 * (i - count + 1)), opts));
     },
 
+    static(rng, key, count, opts) {
+        // The tonic throughout: music over a drone.
+        return Array.from({ length: count }, () => degreeChord(key, 0, opts));
+    },
+
     planing(rng, key, count) {
         // One chord shape moved around freely (cinematic / impressionist).
         const [tones, scale] = rng.pick([
@@ -139,8 +145,8 @@ const GENERATORS = {
     },
 };
 
-/** Methods with their own chromatic language, which colour() leaves alone. */
-const CHROMATIC = new Set(['planing', 'blues']);
+/** Methods whose chords stay as written: chromatic colour, inversions and passing chords would spoil their language. */
+const AS_WRITTEN = new Set(['planing', 'blues', 'static']);
 
 /** Scales for an applied dominant, by the quality of the chord it leads to (harmonic minor has a major V). */
 const LOCAL = { major: [0, 2, 4, 5, 7, 9, 11], minor: [0, 2, 3, 5, 7, 8, 11] };
@@ -241,9 +247,11 @@ function passing(rng, key, prog, opts, amount) {
     });
 }
 
+/** Weights of the harmonic methods, times the song type's factors. */
 function methodWeights(style, key, meter) {
     const bluesy = key.scale.pcs.includes(7) && key.scale.pcs.includes(10) && ['4/4', '12/8'].includes(meter.name);
-    return [
+    const factors = bias(style, 'harmony');
+    const weights = [
         ['functional', 1],
         ['vamp', 0.9],
         ['pedal', 0.4 + (1 - style.complexity) * 0.5],
@@ -252,7 +260,9 @@ function methodWeights(style, key, meter) {
         ['circle', 0.7],
         ['planing', 0.15 + style.exotic * 0.6],
         ['blues', bluesy ? 0.8 : 0],
+        ['static', 0.2 * style.repetition],
     ];
+    return weights.map(([method, w]) => [method, w * (factors[method] ?? 1)]);
 }
 
 /**
@@ -261,7 +271,7 @@ function methodWeights(style, key, meter) {
  */
 export function planHarmony(rng, style, meter, key) {
     const method = rng.weighted(methodWeights(style, key, meter));
-    const still = method === 'vamp' || method === 'pedal';
+    const still = method === 'vamp' || method === 'pedal' || method === 'static';
     const cycle = method === 'blues' ? 12 : rng.weighted([[1, still ? 0.6 : 0.1], [2, 1], [4, 2], [8, 0.8]]);
     const rhythms = [[0.5, style.complexity * 0.8], [1, 1], [2, 0.8], [4, 0.3 + (1 - style.complexity)]]
         .filter(([b]) => b <= cycle && cycle / b <= 8);
@@ -278,11 +288,11 @@ function progression(rng, song, method) {
     const bars = method === 'blues' ? 1 : barsPerChord;
     const { key, style } = song;
     const opts = { size, step };
-    const tonal = !CHROMATIC.has(method);
+    const shaped = !AS_WRITTEN.has(method);
     // How composed (rather than looped) the bass line is.
-    const flow = tonal ? 1 - style.repetition : 0;
+    const flow = shaped ? 1 - style.repetition : 0;
     let chords = GENERATORS[method](rng, key, count, opts);
-    chords = colour(rng.fork('colour'), key, chords, opts, tonal ? 0.3 * style.complexity : 0);
+    chords = colour(rng.fork('colour'), key, chords, opts, shaped ? 0.3 * style.complexity : 0);
     chords = invert(rng.fork('invert'), chords, 0.6 * flow);
     return passing(rng.fork('passing'), key, chords.map(chord => ({ chord, bars })), opts, 0.6 * flow);
 }

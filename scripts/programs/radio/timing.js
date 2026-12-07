@@ -9,10 +9,12 @@
  * fills its duration: a slower ending makes the rest a little faster.
  */
 import { mod, clamp } from './theory.js';
+import { bias } from './types.js';
 
 /**
- * Tempo changes: how likely each is for a song, and the relative tempo it
- * gives each step (1 = the nominal tempo).
+ * Tempo changes: how likely each is for a song (times the song type's
+ * factor, at most certain), and the relative tempo it gives each step
+ * (1 = the nominal tempo).
  */
 const CHANGES = {
     /** Slowing over the last bar or two into the final chord. */
@@ -34,6 +36,19 @@ const CHANGES = {
             return step => 1 + depth * Math.sin((2 * Math.PI * mod(step, phrase)) / phrase);
         },
     },
+    /** Free time: the tempo wanders widely from bar to bar, so no steady pulse is felt. */
+    drift: {
+        likely: song => (song.parts.some(p => p.role === 'rhythm') ? 0 : 0.05 * song.style.feel),
+        make: (rng, song) => {
+            const span = rng.pick([1, 2]) * song.meter.steps;
+            const depth = rng.float(0.25, 0.5);
+            const knots = Array.from({ length: Math.ceil(song.steps / span) + 2 }, () => Math.pow(2, rng.float(-depth, depth)));
+            return step => {
+                const x = step / span, i = Math.floor(x), k = (1 - Math.cos(Math.PI * (x - i))) / 2; // smooth between knots
+                return knots[i] * (1 - k) + knots[i + 1] * k;
+            };
+        },
+    },
     /** A band gradually rushing over the song. */
     accelerando: {
         likely: song => 0.3 * song.style.energy * song.style.feel,
@@ -47,7 +62,8 @@ const CHANGES = {
 /** { time(step) -> seconds, stepAt(seconds) -> step (swing ignored), tempo: names of the changes } */
 export function timing(rng, song) {
     const { steps, duration, swing, swingUnit } = song;
-    const tempo = Object.keys(CHANGES).filter(name => rng.chance(CHANGES[name].likely(song)));
+    const factors = bias(song.style, 'tempo');
+    const tempo = Object.keys(CHANGES).filter(name => rng.chance(Math.min(1, CHANGES[name].likely(song) * (factors[name] ?? 1))));
     const rates = tempo.map(name => CHANGES[name].make(rng.fork(name), song));
     const rate = step => rates.reduce((r, f) => r * f(step), 1);
 

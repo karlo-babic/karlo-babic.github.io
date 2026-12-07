@@ -105,7 +105,7 @@ export default {
     compose(ctx) {
         const { rng, meter } = ctx;
         const steps = meter.steps;
-        const name = rng.choose(IDIOMS, ctx);
+        const name = ctx.choose(IDIOMS);
         const idiom = IDIOMS[name];
 
         const low = ctx.register[0] + 3;

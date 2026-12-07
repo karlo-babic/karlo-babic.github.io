@@ -5,6 +5,7 @@
  * player.js builds the audio graph from this description.
  */
 import { clamp } from './theory.js';
+import { WORLDS } from './worlds.js';
 
 /** Share of the song a fade-out ending takes. */
 const FADE = 0.12;
@@ -28,7 +29,7 @@ function chooseFx(rng, song) {
             ? { time: delayTime, feedback: rng.float(0.2, 0.5), tone: rng.float(1500, 5000) } : null,
         tone: style.brightness < 0.25 ? rng.float(3500, 8000) : 20000,
         drive: style.grit > 0.6 ? (style.grit - 0.6) * 5 : 0,
-        crush: style.era === 'chip' && style.grit > 0.75 ? rng.int(6, 8) : 0,
+        crush: WORLDS[style.world].lofi && style.grit > 0.75 ? rng.int(6, 8) : 0,
         modulation: modulation(rng.fork('modulation'), style),
         pump: pump(rng.fork('pump'), song),
         trim: trim(song),

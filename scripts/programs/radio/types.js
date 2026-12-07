@@ -1,0 +1,54 @@
+/**
+ * Song types: what kind of piece a song is. A type is not a separate
+ * composer: every song goes through the same pipeline, and its type only
+ * leans on the choices made there. It narrows style axes (style: axis ->
+ * [lo, hi], the part of the axis it uses) and multiplies the weights of
+ * named choices (bias: kind -> { name: factor }, 0 rules a choice out).
+ * The kinds of choice:
+ *
+ *   world    the main sound world (worlds.js)
+ *   role     roles for new material (form.js)
+ *   move     form moves (form.js)
+ *   harmony  harmonic methods (harmony.js)
+ *   part     parts joining the ensemble (parts/)
+ *   tempo    tempo changes (timing.js)
+ *   <part>   that part's idioms, by the part's name (counter: { canon })
+ *
+ * A new type is an entry here; a new kind of choice is one bias() lookup
+ * where the choice is made.
+ */
+export const TYPES = {
+    /** A song: whatever the style leads to. */
+    song: { weight: 3 },
+
+    /** Free time: no drums, a tempo that wanders, loose playing. */
+    free: {
+        weight: 1,
+        style: { energy: [0, 0.45], feel: [0.6, 1] },
+        bias: { part: { drums: 0, perc: 0 }, tempo: { drift: 40 } },
+    },
+
+    /** A drone: one chord through the whole piece, and sounds changing over it. */
+    drone: {
+        weight: 1,
+        style: { energy: [0, 0.6], repetition: [0.4, 1] },
+        bias: { harmony: { static: 200 }, part: { drone: 10, pad: 2, chords: 0.3, drums: 0.3 }, role: { stage: 4 }, move: { contrast: 0.3 } },
+    },
+
+    /** A beat: drums and percussion up front, little melody. */
+    beat: {
+        weight: 1,
+        style: { energy: [0.45, 1], space: [0, 0.6] },
+        bias: { part: { drums: 50, perc: 4, riff: 3, lead: 0.1, counter: 0, pad: 0.4 }, role: { drop: 3 } },
+    },
+
+    /** A canon: a second voice imitates the melody, a bar or two behind. */
+    canon: {
+        weight: 1,
+        style: { complexity: [0.3, 1], space: [0, 0.8] },
+        bias: { part: { lead: 30, counter: 30 }, counter: { canon: 300 } },
+    },
+};
+
+/** The song type's factors for choices of `kind`: { name: factor }, missing names are 1. */
+export const bias = (style, kind) => TYPES[style.type].bias?.[kind] ?? {};

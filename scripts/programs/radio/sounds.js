@@ -24,14 +24,14 @@
  *   perc:   { conga, bongo, clave, cowbell } pitches
  *   tone:   a lowpass on the whole kit (Hz)
  *
- * Instruments and kits come in families grouped by sound world (era), so a
- * song's sounds usually belong together. Every patch and kit then gets
- * general modifiers (for patches: envelope pace, filter, sub and octave
+ * Which families and kits a song uses comes from its sound worlds
+ * (worlds.js), so its sounds usually belong together. Every patch and kit
+ * then gets general modifiers (for patches: envelope pace, filter, sub and octave
  * layers, unison, breath, vibrato; for kits: tuning and length), so a family
  * sounds different from song to song. synth.js is the only code that turns
  * these descriptions into audio.
  */
-import { ERAS } from './style.js';
+import { WORLDS, worldFor } from './worlds.js';
 
 const P = over => ({ osc: [{ wave: 'sine' }], env: { a: 0.005, d: 0.2, s: 0.7, r: 0.12 }, level: 1, ...over });
 const pulse = r => ({ pulse: r.pick([0.125, 0.25, 0.5]) });
@@ -55,7 +55,7 @@ function vowel(r, glide = 0) {
 
 const vibrato = (r, depth = 1) => ({ rate: r.float(4.5, 6.5), depth: r.float(6, 18) * depth, delay: r.float(0.15, 0.4) });
 
-const FAMILIES = {
+export const FAMILIES = {
     // bass
     chipBass: r => P({ osc: [{ wave: r.pick(['triangle', { pulse: 0.5 }, { pulse: 0.25 }]) }], env: { a: 0.002, d: 0.1, s: 0.85, r: 0.03 } }),
     squareBass: (r, b) => P({ osc: [{ wave: 'square' }, { wave: 'sine', gain: 0.5 }], filter: { type: 'lowpass', base: r.float(250, 700) * b, track: 1, q: r.float(1, 4), env: r.float(1, 2.5), decay: r.float(0.1, 0.3) }, env: { a: 0.003, d: 0.3, s: 0.6, r: 0.06 } }),
@@ -86,7 +86,7 @@ const FAMILIES = {
 
     // keys and plucks
     chipKeys: r => P({ osc: [{ wave: pulse(r) }], env: { a: 0.002, d: r.float(0.15, 0.4), s: r.float(0.3, 0.6), r: 0.05 } }),
-    pluck: (r, b) => P({ osc: [{ wave: 'sawtooth' }, { wave: 'square', gain: 0.3 }], filter: { type: 'lowpass', base: r.float(500, 1300) * b, track: 0.5, q: r.float(1, 4), env: r.float(2, 3.5), decay: r.float(0.1, 0.25) }, env: { a: 0.002, d: r.float(0.4, 0.9), s: 0, r: 0.2 } }),
+    synthPluck: (r, b) => P({ osc: [{ wave: 'sawtooth' }, { wave: 'square', gain: 0.3 }], filter: { type: 'lowpass', base: r.float(500, 1300) * b, track: 0.5, q: r.float(1, 4), env: r.float(2, 3.5), decay: r.float(0.1, 0.25) }, env: { a: 0.002, d: r.float(0.4, 0.9), s: 0, r: 0.2 } }),
     brass: (r, b) => P({ osc: [{ wave: 'sawtooth' }, { wave: 'sawtooth', detune: r.float(5, 10) }], filter: { type: 'lowpass', base: r.float(600, 1400) * b, track: 1, q: 1.5, env: 1.5, decay: 0.25 }, env: { a: r.float(0.03, 0.07), d: 0.3, s: 0.75, r: 0.15 } }),
     ePiano: r => P({ osc: [{ wave: 'sine' }, { wave: 'sine', octave: 1, gain: 0.15 }], fm: { ratio: 1, index: r.float(1, 2.5), decay: r.float(0.3, 0.8), sustain: 0.1 }, env: { a: 0.002, d: r.float(1.2, 2.5), s: 0.15, r: 0.35 } }),
     marimba: r => P({ osc: [{ wave: 'sine' }], fm: { ratio: 4, index: r.float(1, 2), decay: r.float(0.03, 0.06), sustain: 0 }, env: { a: 0.001, d: r.float(0.3, 0.6), s: 0, r: 0.15 } }),
@@ -110,27 +110,18 @@ const FAMILIES = {
     chipBell: () => P({ osc: [{ wave: 'triangle' }, { wave: { pulse: 0.125 }, octave: 1, gain: 0.2 }], env: { a: 0.001, d: 0.6, s: 0, r: 0.3 } }),
 };
 
-const KINDS = {
-    bass:  { chip: ['chipBass'], analog: ['sawBass', 'squareBass', 'subBass'], fm: ['fmBass'], organic: ['pluckBass', 'subBass', 'stringBass'] },
-    pad:   { chip: ['chipPad'], analog: ['strings', 'warmPad', 'vox'], fm: ['fmPad', 'glassPad'], organic: ['organ', 'choir'] },
-    keys:  { chip: ['chipKeys'], analog: ['pluck', 'brass'], fm: ['ePiano', 'marimba'], organic: ['ePiano', 'harp', 'organ', 'marimba', 'nylon', 'steel'] },
-    pluck: { chip: ['chipKeys'], analog: ['pluck'], fm: ['marimba', 'ePiano'], organic: ['harp', 'marimba', 'nylon', 'steel', 'koto'] },
-    lead:  { chip: ['chipLead'], analog: ['sawLead', 'squareLead'], fm: ['fmLead'], organic: ['flute', 'softLead', 'koto', 'voice'] },
-    bell:  { chip: ['chipBell'], analog: ['fmBell'], fm: ['fmBell', 'glock'], organic: ['glock', 'marimba'] },
-};
-
 // Rough loudness of each waveform, so bright waves don't drown soft ones.
 const LOUDNESS = { sine: 1, triangle: 0.95, square: 0.5, sawtooth: 0.6, pulse: 0.6, harmonics: 0.75, string: 0.8 };
 const waveName = w => (typeof w === 'string' ? w : w.pulse ? 'pulse' : w.string ? 'string' : 'harmonics');
 
 /**
- * A patch for a kind ('bass', 'pad', ...) or a family name ('acidBass'),
- * shaped by the song's style. lowEnd: the part plays the bass register, so
- * it gets no sub layer.
+ * A patch for a family name ('acidBass') or a kind ('bass', 'pad', ...),
+ * whose family comes from a world of the song's palette; shaped by the
+ * song's style. lowEnd: the part plays the bass register, so it gets no sub
+ * layer.
  */
-export function makePatch(rng, kind, style, { lowEnd = false } = {}) {
-    const era = rng.chance(0.75) ? style.era : rng.pick(ERAS);
-    const family = KINDS[kind] ? rng.pick(KINDS[kind][era]) : kind;
+export function makePatch(rng, sound, { palette, style, lowEnd = false }) {
+    const family = FAMILIES[sound] ? sound : rng.pick(WORLDS[worldFor(rng, palette, sound)][sound]);
     const patch = modify(rng.fork('modifiers'), FAMILIES[family](rng, 0.6 + style.brightness * 0.8), lowEnd);
     const total = patch.osc.reduce((sum, o) => sum + (o.gain ?? 1), 0);
     const loud = patch.osc.reduce((sum, o) => sum + (o.gain ?? 1) * LOUDNESS[waveName(o.wave)], 0) / total;
@@ -158,7 +149,7 @@ function modify(rng, patch, lowEnd) {
 /** The square waves of an analog drum machine's metallic hats (Hz). */
 const METAL = [205.3, 304.4, 369.6, 522.7, 540, 800];
 
-const KITS = {
+export const KITS = {
     /** Console drums: a pitched triangle kick, short bursts of noise. */
     chip: r => ({
         kick: { wave: 'triangle', f0: r.float(150, 300), f1: r.float(45, 70), bend: r.float(0.03, 0.08), decay: r.float(0.1, 0.25), click: 0 },
@@ -205,19 +196,16 @@ const KITS = {
     }),
 };
 
-const KIT_ERAS = { chip: ['chip'], analog: ['boom', 'punch'], fm: ['tight', 'punch'], organic: ['acoustic', 'brush'] };
-
 /** The longest a crash may ring (s), so the song's ring-out stays bounded. */
 const CRASH_MAX = 2.3;
 
 /**
- * Drum and percussion sounds for one song: a kit family of the song's sound
- * world (usually), tuned up or down and made longer or shorter as a whole.
+ * Drum and percussion sounds for one song: a kit family from a world of the
+ * song's palette, tuned up or down and made longer or shorter as a whole.
  * Dark songs dull the kit further.
  */
-export function makeKit(rng, style) {
-    const era = rng.chance(0.75) ? style.era : rng.pick(ERAS);
-    const family = rng.pick(KIT_ERAS[era]);
+export function makeKit(rng, { palette, style }) {
+    const family = rng.pick(WORLDS[worldFor(rng, palette, 'kits')].kits);
     const kit = KITS[family](rng);
     const tune = Math.pow(2, rng.float(-0.3, 0.3));
     const length = Math.pow(2, rng.float(-0.5, 0.5));

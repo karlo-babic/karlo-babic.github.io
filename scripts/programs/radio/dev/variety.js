@@ -20,11 +20,12 @@ const form = song => {
 const family = name => song => song.parts.find(p => p.name === name)?.patch?.family ?? '-';
 
 const ASPECTS = {
+    type: s => s.style.type,
     form,
     meter: s => s.meter.name,
     scale: s => s.key.scale.name,
     harmony: s => s.plan.method,
-    era: s => s.style.era,
+    world: s => s.palette.map(([w]) => w).join('+'),
     kit: s => s.kit.family,
     ensemble: s => s.parts.map(p => p.name).join(' '),
     'lead sound': family('lead'),

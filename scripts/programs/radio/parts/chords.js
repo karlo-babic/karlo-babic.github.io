@@ -31,7 +31,7 @@ export default {
 
     compose(ctx) {
         const { rng, meter } = ctx;
-        const name = rng.choose(COMPING, ctx);
+        const name = ctx.choose(COMPING);
         const comping = COMPING[name];
         const gate = rng.float(0.35, 0.9);
         const count = rng.int(3, 4);

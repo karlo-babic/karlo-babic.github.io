@@ -1,6 +1,7 @@
 /**
  * Second voice. With a lead it either harmonises it (a third or sixth below),
- * answers it in its rests, or moves slowly through chord tones (guide tones).
+ * answers it in its rests, imitates it a little later (a canon), or moves
+ * slowly through chord tones (guide tones).
  * Without a lead it becomes a gentle secondary melody. Its answers vary the
  * song's theme, so the two voices imitate each other.
  */
@@ -25,6 +26,28 @@ const IDIOMS = {
                 if (meter.accent[n.at % meter.steps] >= 0.65) midi = snap(midi, chord.pcs);
                 if (midi >= n.midi) midi -= 12;
                 events.push({ ...n, midi: fold(midi, lo, hi), vel: n.vel * 0.7 });
+            }
+            return events;
+        },
+    },
+
+    /** The lead itself, half a bar to two bars later and a few scale steps away: a canon. Strong beats land on chord tones. */
+    canon: {
+        weight: ({ shared }) => (shared.lead?.length ? 0.15 : 0),
+        write({ ctx, rng, lead, lo, hi }) {
+            const { meter } = ctx;
+            const delay = rng.pick([meter.halfBar, meter.steps, 2 * meter.steps]);
+            const steps = rng.pick([0, -2, -4, 2]); // the same note (an octave away), a third or fifth
+            const active = new Set(ctx.activeSections().map(s => s.section.index));
+            const events = [];
+            for (const n of lead) {
+                const at = n.at + delay;
+                const section = ctx.sections.find(s => at >= s.start && at < s.end);
+                if (!section || !active.has(section.index)) continue;
+                const chord = ctx.chordAt(at);
+                let midi = scaleStep(n.midi, steps, chord.scale);
+                if (meter.accent[at % meter.steps] >= 0.65) midi = snap(midi, chord.pcs);
+                events.push({ ...n, at, midi: fold(midi, lo, hi), vel: n.vel * 0.8 });
             }
             return events;
         },
@@ -89,7 +112,7 @@ export default {
         const { rng } = ctx;
         const [lo, hi] = ctx.register;
         const lead = ctx.shared.lead ?? [];
-        const name = rng.choose(IDIOMS, ctx);
+        const name = ctx.choose(IDIOMS);
         const sound = rng.chance(0.5) ? rng.pick(['keys', 'pluck', 'pad']) : undefined;
         const events = IDIOMS[name].write({ ctx, rng, lead, lo, hi });
         return { events, sound, label: name };

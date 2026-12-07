@@ -16,6 +16,7 @@
  * phrases, and the tempo is later adjusted so the bars fill the slot exactly.
  */
 import { clamp } from './theory.js';
+import { bias } from './types.js';
 
 /**
  * Section roles. energy: the role's level ('arc': rises and falls over the
@@ -60,8 +61,9 @@ const MAX_MAINS = 6;
 const level = role => (typeof ROLES[role].energy === 'number' ? ROLES[role].energy : 0.5);
 
 /** A main role for new material, set apart in energy from `from` if given. */
-function mainRole(rng, from) {
-    return rng.weighted(MAIN_ROLES.map(r => [r, ROLES[r].main * (from === undefined ? 1 : 0.1 + Math.abs(level(r) - from))]));
+function mainRole(rng, style, from) {
+    const factors = bias(style, 'role');
+    return rng.weighted(MAIN_ROLES.map(r => [r, ROLES[r].main * (factors[r] ?? 1) * (from === undefined ? 1 : 0.1 + Math.abs(level(r) - from))]));
 }
 
 /**
@@ -85,7 +87,7 @@ const MOVES = {
     /** New material, apart in energy from where the song is. */
     contrast: {
         weight: g => (g.fresh ? (0.3 + g.style.complexity) * (g.final ? 0.3 : 1) : 0),
-        make: g => ({ material: g.fresh, role: mainRole(g.rng, level(g.last.role)) }),
+        make: g => ({ material: g.fresh, role: mainRole(g.rng, g.style, level(g.last.role)) }),
     },
     /** Earlier material, likelier the more it was heard; above all after a contrast and at the end. */
     return: {
@@ -111,7 +113,7 @@ function generate(rng, style, most) {
         stated[s.material] ??= s.role;
         heard[s.material] = (heard[s.material] ?? 0) + 1;
     };
-    add({ material: MATERIALS[0], role: mainRole(rng) });
+    add({ material: MATERIALS[0], role: mainRole(rng, style) });
     let move = null;
     for (let i = 1; i < count; i++) {
         const used = Object.keys(stated);
@@ -122,7 +124,7 @@ function generate(rng, style, most) {
             fresh: MATERIALS[used.length] ?? null,
             earlier: used.filter(m => m !== last.material),
         };
-        move = rng.choose(MOVES, g);
+        move = rng.choose(MOVES, g, bias(style, 'move'));
         add(MOVES[move].make(g));
     }
     return frame(rng, mains, most);

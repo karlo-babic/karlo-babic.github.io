@@ -33,7 +33,7 @@ export default {
         const rates = [[1, 0.5 + style.energy], [2, 1], [3, meter.compound ? 0.8 : 0], [4, 0.5], [4 / 3, meter.compound ? 0 : 0.3]]
             .filter(([r]) => r * song.stepDur >= 0.075);
         const rate = rng.weighted(rates.length ? rates : [[4, 1]]);
-        const name = rng.choose(ORDERS);
+        const name = ctx.choose(ORDERS);
         const octaves = rng.chance(0.4) ? 2 : 1;
         const gate = rng.float(0.5, 1);
         const sound = rng.chance(0.4) ? rng.pick(['pluck', 'lead', 'bell']) : undefined;
