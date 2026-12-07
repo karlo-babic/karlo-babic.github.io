@@ -9,6 +9,7 @@ import { realize } from '../melody.js';
 export default {
     name: 'bells',
     role: 'color',
+    likely: s => 0.1 + 0.35 * s.space,
     gain: 0.22,
     sends: [0.6, 0.5],
     sound: 'bell',

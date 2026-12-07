@@ -77,17 +77,26 @@ function pump(rng, song) {
     return { depth: rng.float(0.3, 0.7), release: rng.float(0.5, 0.9) * song.stepDur * song.meter.pulse };
 }
 
-/** Song-bus filter sweeps (builds, breaks, filtered intros) and the fade-out. */
+/**
+ * Filter sweeps over a section (form.js sweep): how likely, and the cutoff
+ * curve from its start a to its end b (seconds), given the open cutoff.
+ */
+const SWEEPS = {
+    /** Closes at once, then opens across the section (a build). */
+    rise: { chance: 1, curve: (a, b, open) => [[a, open], [a + 0.01, 600], [b - 0.01, open]] },
+    /** Muffled for the section, as if from the next room (a break). */
+    dip:  { chance: 0.5, curve: (a, b, open) => [[a, open], [a + 0.01, 1800], [b - 0.01, 1800], [b, open]] },
+    /** Opens from dark across the section (an intro). */
+    open: { chance: 0.35, curve: (a, b, open) => [[a, 400], [b, open]] },
+};
+
+/** Song-bus filter sweeps and the fade-out. */
 function automate(rng, song, fx) {
     const T = step => song.time(step);
-    const open = fx.tone;
-    const tone = [[0, open]];
-    const set = (t, v) => tone.push([t, v]);
+    const tone = [[0, fx.tone]];
     for (const s of song.sections) {
-        const a = T(s.start), b = T(s.end);
-        if (s.role === 'build') { set(a, open); set(a + 0.01, 600); set(b - 0.01, open); }
-        else if (s.role === 'break' && rng.chance(0.5)) { set(a, open); set(a + 0.01, 1800); set(b - 0.01, 1800); set(b, open); }
-        else if (s.role === 'intro' && rng.chance(0.35)) { set(a, 400); set(b, open); }
+        const sweep = SWEEPS[s.sweep];
+        if (sweep && rng.chance(sweep.chance)) tone.push(...sweep.curve(T(s.start), T(s.end), fx.tone));
     }
     const gain = [[0, 1]];
     if (song.ending === 'fade') {

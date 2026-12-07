@@ -10,6 +10,7 @@ const VOICES = ['shaker', 'clave', 'rim', 'conga', 'congaLow', 'bongo', 'cowbell
 export default {
     name: 'perc',
     role: 'rhythm',
+    likely: (s, has) => (has('drums') ? 0.2 : 0.4),
     gain: 0.6,
     sends: [0.25, 0.15],
     sound: 'kit',

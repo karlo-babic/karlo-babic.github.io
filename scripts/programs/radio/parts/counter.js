@@ -78,6 +78,7 @@ const IDIOMS = {
 export default {
     name: 'counter',
     role: 'melody',
+    likely: (s, has) => (has('lead') ? 0.2 + 0.35 * s.complexity : 0.5),
     gain: 0.28,
     sends: [0.35, 0.2],
     sound: 'lead',

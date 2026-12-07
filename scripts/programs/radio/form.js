@@ -18,26 +18,39 @@
 import { clamp } from './theory.js';
 
 /**
- * energy: the role's level ('arc': rises and falls over the song, as in
- * process music; 'random': each section its own). size: relative length.
- * main: how likely new material takes this role.
+ * Section roles. energy: the role's level ('arc': rises and falls over the
+ * song, as in process music; 'random': each section its own). size: relative
+ * length. main: how likely new material takes this role. plays: how the
+ * section is played, as traits (defaults in PLAYS) that every section
+ * carries. Other modules read the traits, never the role's name, so a new
+ * role needs only an entry here.
  */
 const ROLES = {
     verse:   { energy: 0.5,  size: 2,   main: 1 },
-    chorus:  { energy: 0.8,  size: 2,   main: 1 },
+    chorus:  { energy: 0.8,  size: 2,   main: 1,   plays: { activity: 1.2, distinct: true } },
     theme:   { energy: 0.6,  size: 2,   main: 1 },
-    bridge:  { energy: 0.45, size: 1.5, main: 0.7 },
+    bridge:  { energy: 0.45, size: 1.5, main: 0.7, plays: { activity: 0.8 } },
     episode: { energy: 0.5,  size: 1.5, main: 0.7 },
-    drop:    { energy: 1,    size: 2,   main: 0.5 },
+    drop:    { energy: 1,    size: 2,   main: 0.5, plays: { activity: 1.2, distinct: true } },
     stage:   { energy: 'arc', size: 1,  main: 0.5 },
-    solo:    { energy: 0.7,  size: 2 },
+    solo:    { energy: 0.7,  size: 2,   plays: { activity: 1.6, distinct: true, free: true } },
     var:     { energy: 'random', size: 2 },
     coda:    { energy: 0.35, size: 1 },
-    build:   { energy: 0.55, size: 1, ramp: true },
-    break:   { energy: 0.2,  size: 1 },
-    intro:   { energy: 0.25, size: 1 },
-    outro:   { energy: 0.3,  size: 1 },
+    build:   { energy: 0.55, size: 1,   plays: { ramp: true, sweep: 'rise' } },
+    break:   { energy: 0.2,  size: 1,   plays: { texture: 'breakdown', sweep: 'dip' } },
+    intro:   { energy: 0.25, size: 1,   plays: { texture: 'opening', sweep: 'open' } },
+    outro:   { energy: 0.3,  size: 1,   plays: { texture: 'closing' } },
 };
+
+/**
+ * texture:  the arrangement thins the section: 'opening' | 'closing' | 'breakdown' (arrange.js)
+ * sweep:    a filter sweep over it: 'rise' | 'dip' | 'open' (mix.js)
+ * ramp:     energy rises across it, into a drum roll
+ * activity: how busy melodies are
+ * distinct: melodies get motifs of their own, even on material heard before
+ * free:     melodies run free of the song's motifs and rhythmic grid
+ */
+const PLAYS = { texture: null, sweep: null, ramp: false, activity: 1, distinct: false, free: false };
 
 const MAIN_ROLES = Object.keys(ROLES).filter(r => ROLES[r].main);
 const MATERIALS = ['A', 'B', 'C', 'D', 'E'];
@@ -191,7 +204,7 @@ function buildSections(rng, style, { tokens, fit: { phrases, unit } }) {
         const occurrence = seen[t.material] = (seen[t.material] ?? -1) + 1;
         energy = clamp(0.6 * energy + 0.5 * style.energy - 0.05 + growth * occurrence + rng.float(-0.07, 0.07), 0.05, 1);
         const bars = phrases[i] * unit;
-        const section = { index: i, material: t.material, role: t.role, startBar: bar, bars, energy, ramp: !!role.ramp, occurrence };
+        const section = { index: i, material: t.material, role: t.role, ...PLAYS, ...role.plays, startBar: bar, bars, energy, occurrence };
         bar += bars;
         return section;
     });

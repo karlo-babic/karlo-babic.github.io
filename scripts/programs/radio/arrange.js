@@ -4,14 +4,27 @@
  * Each part gets an entry threshold; it plays in a section when the section's
  * energy clears it. Calm parts (like the drone) use inverted energy, so they
  * appear in quiet sections. The noise is keyed by material and role, so
- * repeated sections keep the same instrumentation. A few rules then shape
- * intros, breaks and outros (where no melody plays, a part that echoes the
- * theme comes in) and make sure no section is empty.
+ * repeated sections keep the same instrumentation. Thinned sections (form.js
+ * texture) then keep only some of the band; where no melody plays in them, a
+ * part that echoes the theme comes in. No section is left empty.
  */
 import { clamp } from './theory.js';
 
 const THRESHOLD = { rhythm: 0.35, foundation: 0.15, harmony: 0.12, melody: 0.3, color: 0.5 };
 const pitched = p => p.def.role !== 'rhythm';
+const keeping = list => { const set = new Set(list); return p => set.has(p); };
+
+/**
+ * Which parts a thinned section keeps, as a predicate: an opening keeps one
+ * or two of the first parts to enter (not the melody), a closing one to
+ * three of those still playing from before, a breakdown every part that
+ * does not sit out breaks.
+ */
+const TEXTURES = {
+    opening:   (i, { r, byThreshold }) => keeping(byThreshold.filter(p => p.levels[i] > 0 && p.def.role !== 'melody').slice(0, r.int(1, 2))),
+    closing:   (i, { r, byThreshold }) => (i ? keeping(byThreshold.filter(p => p.levels[i] > 0 && p.levels[i - 1] > 0).slice(0, r.int(1, 3))) : () => true),
+    breakdown: () => p => !p.def.sitsOutBreaks,
+};
 
 export function arrange(rng, song) {
     const { sections, parts } = song;
@@ -30,25 +43,15 @@ export function arrange(rng, song) {
     const off = (i, keep) => parts.forEach(p => { if (!keep(p)) p.levels[i] = 0; });
 
     sections.forEach((s, i) => {
-        const r = rng.fork('rules', i);
-        if (s.role === 'intro') {
-            const keep = new Set(byThreshold.filter(p => p.levels[i] > 0 && p.def.role !== 'melody').slice(0, r.int(1, 2)));
-            off(i, p => keep.has(p));
-        } else if (s.role === 'break') {
-            off(i, p => !p.def.sitsOutBreaks);
-        } else if (s.role === 'outro' && i > 0) {
-            const keep = new Set(byThreshold.filter(p => p.levels[i] > 0 && p.levels[i - 1] > 0).slice(0, r.int(1, 3)));
-            off(i, p => keep.has(p));
-        }
-
-        const edge = s.role === 'intro' || s.role === 'outro' || s.role === 'break';
-        if (edge && !parts.some(p => p.levels[i] > 0 && p.def.role === 'melody')) {
+        const thin = !!s.texture;
+        if (thin) off(i, TEXTURES[s.texture](i, { r: rng.fork('rules', i), byThreshold }));
+        if (thin && !parts.some(p => p.levels[i] > 0 && p.def.role === 'melody')) {
             for (const p of parts) if (p.def.echoes) p.levels[i] = Math.max(p.levels[i], 0.4);
         }
-        const want = edge ? 1 : 2;
+        const want = thin ? 1 : 2;
         for (const p of byThreshold) {
             if (parts.filter(q => q.levels[i] > 0).length >= want) break;
-            if (!p.levels[i] && !(s.role === 'break' && p.def.sitsOutBreaks)) p.levels[i] = 0.4;
+            if (!p.levels[i] && !(s.texture === 'breakdown' && p.def.sitsOutBreaks)) p.levels[i] = 0.4;
         }
         if (!parts.some(p => p.levels[i] > 0 && pitched(p))) {
             const p = byThreshold.find(pitched);

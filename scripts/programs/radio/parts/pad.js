@@ -7,6 +7,7 @@ import { voiceChord } from '../theory.js';
 export default {
     name: 'pad',
     role: 'harmony',
+    likely: s => 0.3 + 0.6 * s.space + 0.3 * (1 - s.energy),
     gain: 0.3,
     sends: [0.5, 0.1],
     sound: 'pad',

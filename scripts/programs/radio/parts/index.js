@@ -1,8 +1,9 @@
 /**
  * The part catalog and ensemble selection.
  *
- * A part definition is { name, role, gain, sends, sound, compose(ctx), ... }:
+ * A part definition is { name, role, likely, gain, sends, sound, compose(ctx), ... }:
  *   role:          rhythm | foundation | harmony | melody | color
+ *   likely:        (style, has) -> how likely the part joins a song; has(name): whether that part joined already
  *   sends:         [reverb, delay] send levels
  *   register:      [lo, hi] MIDI range (pitched parts)
  *   dynamics:      [quiet, loud] velocity scale from the quietest to the loudest section (ctx.loudness)
@@ -18,7 +19,7 @@
  * Catalog order is composition order, so later parts can read earlier ones
  * through ctx.shared (bass locks to the kick, counter-melody follows the lead,
  * bells and counter-melody quote the lead's theme).
- * Adding an instrument means adding a file here.
+ * Adding an instrument means adding a file here and listing it in CATALOG.
  */
 import { clamp } from '../theory.js';
 import drums from './drums.js';
@@ -35,21 +36,6 @@ import bells from './bells.js';
 
 export const CATALOG = [drums, perc, bass, drone, pad, chords, arp, lead, counter, riff, bells];
 
-/** How likely each part is to join, given the style and `has` (whether a part has joined already). */
-const LIKELIHOOD = [
-    [drums,   s => 0.1 + 0.95 * s.energy],
-    [perc,    (s, has) => (has(drums) ? 0.2 : 0.4)],
-    [bass,    () => 0.85],
-    [drone,   (s, has) => (has(bass) ? 0.2 : 0.6) + 0.3 * s.space * (1 - s.energy)],
-    [pad,     s => 0.3 + 0.6 * s.space + 0.3 * (1 - s.energy)],
-    [chords,  s => 0.4 + 0.6 * s.energy],
-    [arp,     s => 0.3 + 0.5 * s.complexity],
-    [lead,    () => 0.85],
-    [counter, (s, has) => (has(lead) ? 0.2 + 0.35 * s.complexity : 0.5)],
-    [riff,    s => 0.2 + 0.3 * s.repetition],
-    [bells,   s => 0.1 + 0.35 * s.space],
-];
-
 /** Parts that can carry a song on their own (not only rhythm or bass). */
 const carries = def => def.role !== 'rhythm' && def.role !== 'foundation';
 
@@ -61,13 +47,13 @@ const carries = def => def.role !== 'rhythm' && def.role !== 'foundation';
 export function chooseEnsemble(rng, style) {
     const size = 1 + Math.floor(8 * clamp(1 - style.space + rng.float(-0.1, 0.1), 0, 0.999));
     const chosen = new Set();
-    const has = def => chosen.has(def);
+    const has = name => [...chosen].some(def => def.name === name);
     while (chosen.size < size) {
         const mustCarry = chosen.size === size - 1 && ![...chosen].some(carries);
-        const options = LIKELIHOOD.filter(([def]) => !has(def) && (!mustCarry || carries(def)));
-        chosen.add(rng.weighted(options.map(([def, likely]) => [def, likely(style, has)])));
+        const options = CATALOG.filter(def => !chosen.has(def) && (!mustCarry || carries(def)));
+        chosen.add(rng.weighted(options.map(def => [def, def.likely(style, has)])));
     }
-    return CATALOG.filter(has);
+    return CATALOG.filter(def => chosen.has(def));
 }
 
 /** Melodies sit at a random height, and parts that make room for them step down. */

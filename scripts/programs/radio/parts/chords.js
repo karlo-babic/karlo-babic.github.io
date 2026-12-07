@@ -22,6 +22,7 @@ const COMPING = {
 export default {
     name: 'chords',
     role: 'harmony',
+    likely: s => 0.4 + 0.6 * s.energy,
     gain: 0.3,
     sends: [0.25, 0.1],
     sound: 'keys',

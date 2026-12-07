@@ -12,6 +12,7 @@ import { makeMotif, realize } from '../melody.js';
 export default {
     name: 'riff',
     role: 'color',
+    likely: s => 0.2 + 0.3 * s.repetition,
     gain: 0.3,
     sends: [0.2, 0.15],
     makesRoom: true,

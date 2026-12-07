@@ -8,6 +8,7 @@ import { mod, placeAbove } from '../theory.js';
 export default {
     name: 'drone',
     role: 'foundation',
+    likely: (s, has) => (has('bass') ? 0.2 : 0.6) + 0.3 * s.space * (1 - s.energy),
     calm: true,
     bias: 0.15,
     gain: 0.5,

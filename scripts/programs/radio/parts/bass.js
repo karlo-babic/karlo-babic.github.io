@@ -93,6 +93,7 @@ function makeRiff(r, ctx, material) {
 export default {
     name: 'bass',
     role: 'foundation',
+    likely: () => 0.85,
     gain: 0.75,
     sends: [0, 0],
     pan: 'center',

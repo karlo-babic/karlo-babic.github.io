@@ -10,6 +10,7 @@ import { euclid } from '../meter.js';
 export default {
     name: 'drums',
     role: 'rhythm',
+    likely: s => 0.1 + 0.95 * s.energy,
     gain: 0.9,
     sends: [0.1, 0],
     pan: 'center',
@@ -123,7 +124,7 @@ export default {
                 const endOfPhrase = (b + 1) % song.phrase === 0;
                 const doFill = lvl >= 0.5 && (endOfSection ? r.chance(0.7) : endOfPhrase && r.chance(0.35));
                 const until = doFill ? steps - fillLen : steps;
-                const roll = section.role === 'build' && b >= section.bars - 2;
+                const roll = section.ramp && b >= section.bars - 2;
                 for (let p = 0; p < until; p++) {
                     const at = bar0 + p;
                     if (pat.kick[p] && lvl >= 0.35) hit(at, 'kick', 0.9 + 0.1 * accent[p]);
