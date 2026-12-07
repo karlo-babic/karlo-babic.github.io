@@ -97,7 +97,13 @@ export function planForm(rng, style, { targetBars, units }) {
     return { name: best.form.name, phrase: best.fit.unit, sections: buildSections(rng, style, best) };
 }
 
+/**
+ * Sections with their energies: the role's energy, shifted by the style's,
+ * and raised a little on every return of the same material, so the song
+ * develops (the arrangement and every part respond to energy).
+ */
 function buildSections(rng, style, { tokens, fit: { phrases, unit } }) {
+    const growth = rng.float(0.03, 0.08); // energy added per return
     const seen = {};
     let bar = 0;
     const sections = tokens.map((t, i) => {
@@ -109,9 +115,9 @@ function buildSections(rng, style, { tokens, fit: { phrases, unit } }) {
         } else if (energy === 'random') {
             energy = rng.float(0.3, 0.9);
         }
-        energy = clamp(0.6 * energy + 0.5 * style.energy - 0.05 + rng.float(-0.07, 0.07), 0.05, 1);
-        const bars = phrases[i] * unit;
         const occurrence = seen[t.material] = (seen[t.material] ?? -1) + 1;
+        energy = clamp(0.6 * energy + 0.5 * style.energy - 0.05 + growth * occurrence + rng.float(-0.07, 0.07), 0.05, 1);
+        const bars = phrases[i] * unit;
         const section = { index: i, material: t.material, role: t.role, startBar: bar, bars, energy, ramp: !!role.ramp, occurrence };
         bar += bars;
         return section;

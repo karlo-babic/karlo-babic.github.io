@@ -4,6 +4,16 @@
  */
 import { midiToFreq } from './theory.js';
 
+/** Octaves a filter opens (and doublings of FM depth) per unit of velocity. */
+const VELOCITY_TONE = 1.5;
+
+/**
+ * How much brighter a note is for how hard it is played: a factor on filter
+ * cutoffs and FM depth, 1 at a typical velocity. Accents, loud sections and
+ * the players' dynamics change the tone as well as the level.
+ */
+const brightness = vel => Math.pow(2, VELOCITY_TONE * (vel - 0.75));
+
 export class Synth {
     constructor(ctx) {
         this.ctx = ctx;
@@ -83,7 +93,7 @@ export class Synth {
             const filter = ctx.createBiquadFilter();
             filter.type = flt.type;
             filter.Q.value = flt.q;
-            const cutoff = Math.min(18000, Math.max(40, flt.base + f * flt.track));
+            const cutoff = Math.min(18000, Math.max(40, (flt.base + f * flt.track) * brightness(vel)));
             filter.frequency.setValueAtTime(Math.min(18000, cutoff * Math.pow(2, flt.env)), t);
             filter.frequency.setTargetAtTime(cutoff, t, Math.max(flt.decay / 3, 0.001));
             filter.connect(amp);
@@ -112,7 +122,7 @@ export class Synth {
             const mod = ctx.createOscillator();
             mod.frequency.value = f * patch.fm.ratio;
             fmGain = ctx.createGain();
-            const depth = f * patch.fm.index;
+            const depth = f * patch.fm.index * brightness(vel);
             fmGain.gain.setValueAtTime(depth, t);
             fmGain.gain.setTargetAtTime(depth * patch.fm.sustain, t, Math.max(patch.fm.decay / 3, 0.001));
             mod.connect(fmGain);
@@ -212,7 +222,7 @@ export class Synth {
                 break;
             case 'snare':
                 this.toneHit(out, t, vel * k.snare.toneMix, k.snare.toneDecay, 'triangle', k.snare.tone * 1.3, k.snare.tone, 0.02);
-                this.noiseHit(out, t, vel * 0.6, k.snare.noiseDecay, 'bandpass', k.snare.color, 0.8);
+                this.noiseHit(out, t, vel * 0.6, k.snare.noiseDecay, 'bandpass', k.snare.color * brightness(vel), 0.8);
                 break;
             case 'clap':
                 [0, 0.011, 0.022].forEach((dt, i) => this.noiseHit(out, t + dt, vel * 0.5, i === 2 ? 0.18 : 0.012, 'bandpass', 1200, 1.2));

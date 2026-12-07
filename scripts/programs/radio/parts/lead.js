@@ -2,7 +2,8 @@
  * Lead melody. Each material gets a few motifs and a phrase plan (sentence,
  * period, call-and-response...). Phrases alternate open and closed cadences,
  * repeated sections return with small variations, and solos develop the theme
- * more freely.
+ * more freely. The main material's opening motif is shared as the song's
+ * theme (ctx.shared.theme), which other parts quote.
  */
 import { makeMotif, vary, realize, phrasePlan } from '../melody.js';
 
@@ -77,6 +78,12 @@ export default {
             }
         }
         ctx.shared.lead = events;
+        // The song's theme, for other parts to quote: the opening motif of the material heard longest.
+        const heard = {};
+        for (const s of ctx.sections) heard[s.material] = (heard[s.material] ?? 0) + s.bars;
+        const main = ctx.sections.reduce((a, s) => (heard[s.material] > heard[a.material] ? s : a));
+        const { motifs, center } = materialFor(main);
+        ctx.shared.theme = { motif: motifs.a, center };
         return { events, label: character };
     },
 };

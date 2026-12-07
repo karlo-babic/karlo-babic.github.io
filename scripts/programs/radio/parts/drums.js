@@ -1,8 +1,9 @@
 /**
  * Drum kit. A groove is generated from the meter's accent map, so it works in
  * any meter: the feel decides where kicks and snares go, the hat mode decides
- * the subdivision. Each material gets its own groove (plus an alternate bar),
- * with fills at phrase ends, crashes on arrivals and snare rolls in builds.
+ * the subdivision. Each material gets its own groove (plus an alternate bar,
+ * and a busier version for its returns), with fills at phrase ends, crashes
+ * on arrivals and snare rolls in builds.
  */
 import { euclid } from '../meter.js';
 
@@ -69,13 +70,31 @@ export default {
             return { kick, snare, hat, open };
         };
 
-        /** A material's groove: a main bar and an alternate one that keeps the main bar's first-half kicks. */
-        const grooveFor = material => ctx.memo('groove', material, r => {
-            const A = groove(r);
-            const B = r.chance(0.5) ? groove(r.fork('alt')) : A;
-            B.kick = B.kick.map((v, p) => (p < steps / 2 ? A.kick[p] : v));
-            return { A, B };
-        });
+        /** The groove grown busier for a returning section: one more kick, filled-in hats, maybe an open hat. */
+        const develop = (r, { kick, snare, hat, open }) => {
+            const more = { kick: kick.slice(), snare, hat: hat.slice(), open: open.slice() };
+            const free = [...Array(steps).keys()].filter(p => p > 0 && !kick[p] && !snare[p] && (fine || p % 2 === 0));
+            if (free.length) more.kick[r.pick(free)] = 1;
+            for (let p = 0; p < steps; p += fine ? 1 : 2) if (r.chance(p % 2 ? 0.25 : 0.5)) more.hat[p] = 1;
+            const opens = [...Array(steps).keys()].filter(p => more.hat[p] && accent[p] < 0.6);
+            if (opens.length && r.chance(0.4)) more.open[r.pick(opens)] = 1;
+            return more;
+        };
+
+        /**
+         * A material's groove: a main bar and an alternate one that keeps the
+         * main bar's first-half kicks; on its returns, both grown busier.
+         */
+        const grooveFor = section => {
+            const base = ctx.memo('groove', section.material, r => {
+                const A = groove(r);
+                const B = r.chance(0.5) ? groove(r.fork('alt')) : A;
+                B.kick = B.kick.map((v, p) => (p < steps / 2 ? A.kick[p] : v));
+                return { A, B };
+            });
+            if (!section.occurrence) return base;
+            return ctx.memo('return', section.material, r => ({ A: develop(r, base.A), B: develop(r.fork('alt'), base.B) }));
+        };
 
         const events = [];
         const hit = (at, drum, vel) => events.push({ at, drum, vel });
@@ -93,9 +112,9 @@ export default {
 
         let prevEnergy = 0;
         for (const { section, level } of ctx.activeSections()) {
-            const { A, B } = grooveFor(section.material);
+            const { A, B } = grooveFor(section);
             ctx.shared.kick ??= {};
-            ctx.shared.kick[section.material] = A.kick;
+            ctx.shared.kick[section.material] ??= A.kick;
             const r = rng.fork('section', section.index);
             for (const { b, bar0 } of ctx.bars(section)) {
                 const lvl = section.ramp ? level * (0.45 + 0.55 * (b / Math.max(1, section.bars - 1))) : level;

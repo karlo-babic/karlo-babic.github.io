@@ -5,7 +5,8 @@
  * energy clears it. Calm parts (like the drone) use inverted energy, so they
  * appear in quiet sections. The noise is keyed by material and role, so
  * repeated sections keep the same instrumentation. A few rules then shape
- * intros, breaks and outros and make sure no section is empty.
+ * intros, breaks and outros (where no melody plays, a part that echoes the
+ * theme comes in) and make sure no section is empty.
  */
 import { clamp } from './theory.js';
 
@@ -41,6 +42,9 @@ export function arrange(rng, song) {
         }
 
         const edge = s.role === 'intro' || s.role === 'outro' || s.role === 'break';
+        if (edge && !parts.some(p => p.levels[i] > 0 && p.def.role === 'melody')) {
+            for (const p of parts) if (p.def.echoes) p.levels[i] = Math.max(p.levels[i], 0.4);
+        }
         const want = edge ? 1 : 2;
         for (const p of byThreshold) {
             if (parts.filter(q => q.levels[i] > 0).length >= want) break;
