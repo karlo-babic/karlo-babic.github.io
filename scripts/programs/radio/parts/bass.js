@@ -1,7 +1,9 @@
 /**
  * Bass. One of several bass idioms, each a rule for which chord-relative note
- * goes on which beat: held roots, pulsing eighths, octave jumps, walking
- * lines, kick-locked riffs, broken chords, dub off-beats, acid sixteenths.
+ * goes on which beat: held roots, pulsing quarters or eighths, octave jumps,
+ * walking lines, kick-locked riffs, broken chords, dub off-beats, acid
+ * sixteenths. Each idiom plays in some layers (texture.js); the bass keeps
+ * one where it can.
  *
  * An idiom writes one bar at a time through play(pos, len, tone), where tone
  * names a note relative to the chord sounding at that step: root, octave,
@@ -14,14 +16,16 @@ import { makeRhythm } from '../melody.js';
 const IDIOMS = {
     sustain: {
         weight: ({ style }) => 0.4 + (1 - style.energy),
+        layers: ['slow'],
         bar({ ctx, bar0, play }) {
             for (const reg of ctx.regionsIn(bar0, bar0 + ctx.meter.steps)) play(reg.at - bar0, reg.len, 'root');
         },
     },
     pulse: {
         weight: ({ style }) => 0.5 + style.energy * 0.5,
-        bar({ ctx: { meter, style, fine }, b, r, play, beforeChange }) {
-            const grid = style.energy > 0.6 && fine ? 2 : meter.pulse;
+        layers: ['slow', 'mid'],
+        bar({ ctx: { meter }, layer, b, r, play, beforeChange }) {
+            const grid = layer === 'slow' ? meter.pulse : 2;
             for (let p = 0; p < meter.steps; p += grid) {
                 play(p, grid * 0.8 + 0.2, beforeChange(p) && r.chance(0.3) ? 'approach' : (p > 0 && b % 2 && r.chance(0.15) ? 'fifth' : 'root'));
             }
@@ -29,12 +33,14 @@ const IDIOMS = {
     },
     octave: {
         weight: ({ meter, style }) => (meter.compound ? 0.1 : 0.2 + style.energy * 0.4),
+        layers: ['mid'],
         bar({ ctx: { meter }, play }) {
             for (let p = 0; p < meter.steps; p += 2) play(p, 1, (p / 2) % 2 ? 'octave' : 'root');
         },
     },
     walking: {
         weight: ({ style }) => 0.2 + style.swing + style.complexity * 0.4,
+        layers: ['slow'],
         bar({ ctx: { meter }, r, play, beforeChange }) {
             meter.starts.forEach((p, i) => {
                 const tone = i === 0 ? 'root' : beforeChange(p) ? 'approach' : r.pick(['tone', 'fifth', 'step', 'octave']);
@@ -44,12 +50,14 @@ const IDIOMS = {
     },
     riff: {
         weight: 0.8,
+        layers: ['mid'],
         bar({ ctx, section, play }) {
             for (const n of ctx.memo('riff', section.material, r => makeRiff(r, ctx, section.material))) play(n.at, n.len, n.tone);
         },
     },
     broken: {
         weight: 0.5,
+        layers: ['mid'],
         bar({ ctx: { meter }, r, vel, play }) {
             const cell = r.pick([['root', 'fifth', 'octave', 'fifth'], ['root', 'tone', 'fifth', 'tone'], ['root', 'octave', 'fifth', 'octave']]);
             for (let p = 0, i = 0; p < meter.steps; p += 2, i++) play(p, 2, cell[i % cell.length], vel * (p === 0 ? 1 : 0.85));
@@ -57,12 +65,14 @@ const IDIOMS = {
     },
     offbeat: {
         weight: 0.3,
+        layers: ['slow'],
         bar({ ctx: { meter }, r, play }) {
             meter.starts.forEach((p, i) => play(p + meter.groups[i] / 2, meter.groups[i] / 2, i % 2 ? r.pick(['fifth', 'tone', 'root']) : 'root'));
         },
     },
     acid: {
-        weight: ({ style, fine }) => (fine ? 0.1 + style.grit * 0.5 : 0),
+        weight: ({ style }) => 0.1 + style.grit * 0.5,
+        layers: ['fast'],
         sound: 'acidBass',
         bar({ ctx: { meter }, section, b, r, vel, play }) {
             for (let p = 0; p < meter.steps; p++) {
@@ -101,12 +111,13 @@ export default {
     sound: 'bass',
     register: [28, 55],
     dynamics: [0.75, 1],
+    leads: 0.3,
+    layers: { slow: 1, mid: 1, fast: 0.4 },
 
     compose(ctx) {
         const { rng, meter } = ctx;
         const steps = meter.steps;
-        const name = ctx.choose(IDIOMS);
-        const idiom = IDIOMS[name];
+        const used = new Set();
 
         const low = ctx.register[0] + 3;
         const rootOf = chord => placeAbove(chord.bass, low);
@@ -118,7 +129,9 @@ export default {
 
         const events = [];
         let prev = null;
-        for (const { section, level } of ctx.activeSections()) {
+        for (const { section, level, layer } of ctx.activeSections()) {
+            const name = ctx.choose(IDIOMS, layer);
+            used.add(name);
             const r = rng.fork('section', section.material);
             const vel = ctx.loudness(level);
             const end = section.end;
@@ -151,9 +164,10 @@ export default {
                     prev = { at, midi };
                 };
                 const beforeChange = pos => { const c = nextChange(bar0 + pos); return c !== null && c <= bar0 + pos + meter.pulse; };
-                idiom.bar({ ctx, section, b, bar0, r, vel, play, beforeChange });
+                IDIOMS[name].bar({ ctx, section, layer, b, bar0, r, vel, play, beforeChange });
             }
         }
-        return { events, label: name, sound: idiom.sound };
+        const names = [...used];
+        return { events, label: names.join('+'), sound: names.map(n => IDIOMS[n].sound).find(Boolean) };
     },
 };

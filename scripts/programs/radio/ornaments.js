@@ -81,7 +81,7 @@ export function ornament(rng, song) {
         })
         .map(name => ({ name, rate: rng.fork('rate', name).float(0.05, 0.3) }));
     if (!used.length) return [];
-    const quick = rng.float(0.035, 0.07) / song.stepDur; // in steps
+    const quick = rng.float(0.035, 0.07); // seconds
     const played = new Set();
 
     for (const part of song.parts.filter(p => p.role === 'melody')) {
@@ -92,8 +92,9 @@ export function ornament(rng, song) {
             const chord = chordAt(song.chords, Math.floor(n.at));
             const prev = notes[i - 1], next = notes[i + 1];
             const alone = (!prev || prev.at !== n.at) && (!next || next.at !== n.at);
+            const stepDur = song.stepDurAt(n.at);
             const o = {
-                quick, rng: r, stepDur: song.stepDur,
+                quick: quick / stepDur, rng: r, stepDur,
                 before: prev ? n.at - (prev.at + prev.len) : n.at,
                 near: dir => scaleStep(n.midi, dir, chord.scale),
             };

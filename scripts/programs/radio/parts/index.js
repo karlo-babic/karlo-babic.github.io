@@ -7,6 +7,9 @@
  *   sends:         [reverb, delay] send levels
  *   register:      [lo, hi] MIDI range (pitched parts)
  *   dynamics:      [quiet, loud] velocity scale from the quietest to the loudest section (ctx.loudness)
+ *   leads:         how likely the part is a section's focus (texture.js)
+ *   layers:        { slow, mid, fast }: how readily it plays in each rhythmic layer (texture.js);
+ *                  ctx.activeSections() gives each section's layer, and the part plays it
  *   pan:           'center' or 'front'; otherwise parts alternate left and right
  *   lowEnd:        keeps its low frequencies (everything else is high-passed)
  *   calm, bias:    arrangement hints (plays in quiet sections; entry threshold shift)
@@ -16,8 +19,8 @@
  * compose(ctx) returns { events, label?, sound? }: events in steps, { at, len, midi, vel, slide?, glide?, offset? }
  * (slide: the pitch to glide from, over glide seconds or the patch's; offset: seconds off the step)
  * or { at, drum, vel }; a label for the song summary; a sound kind replacing the default.
- * A part with several idioms keeps them in a table of { weight, ... } and picks one with ctx.choose
- * (so song types can lean on them, types.js).
+ * A part with several idioms keeps them in a table of { weight, layers?, ... } and picks one with
+ * ctx.choose(table, layer) (so song types can lean on them, types.js).
  * Catalog order is composition order, so later parts can read earlier ones
  * through ctx.shared (bass locks to the kick, counter-melody follows the lead,
  * bells and counter-melody quote the lead's theme).

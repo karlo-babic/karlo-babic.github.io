@@ -3,11 +3,12 @@
  * every machine, so all listeners hear the same broadcast.
  *
  * Pipeline: style (type, world, axes: style.js) -> meter, key, harmonic plan,
- * tempo -> form (fitted to the slot) -> chord timeline -> palette and kit ->
- * ensemble -> arrangement -> ending kind -> parts
+ * tempo -> form (fitted to the slot) -> tempo plan (tempo.js) -> chord
+ * timeline -> palette and kit -> ensemble -> arrangement -> texture
+ * (texture.js: rhythmic layers and focus) -> ending kind -> parts
  * -> cuts (cuts.js: pushes, stops, ending) -> ornaments (ornaments.js) ->
- * timing (timing.js: swing and tempo changes) -> performance (perform.js): a
- * flat, time-sorted event list in seconds -> mix (mix.js).
+ * timing (timing.js: swing and tempo inflections) -> performance
+ * (perform.js): a flat, time-sorted event list in seconds -> mix (mix.js).
  */
 import { Rng, hash } from './rng.js';
 import { SLOT_SECONDS } from './clock.js';
@@ -15,8 +16,10 @@ import { clamp, NOTE_NAMES, pickKey } from './theory.js';
 import { pickMeter } from './meter.js';
 import { sampleStyle, pickTempo } from './style.js';
 import { planForm } from './form.js';
+import { planTempo, paced } from './tempo.js';
 import { planHarmony, buildTimeline, chordAt, regionsIn } from './harmony.js';
 import { arrange } from './arrange.js';
+import { texture } from './texture.js';
 import { chooseEnsemble, placeRegisters } from './parts/index.js';
 import { makePatch } from './sounds.js';
 import { makeKit } from './kits.js';
@@ -46,20 +49,25 @@ export function compose(id) {
     const form = planForm(rng.fork('form'), style, { targetBars, units: plan.units });
     const bars = form.sections.reduce((sum, s) => sum + s.bars, 0);
     const steps = bars * meter.steps;
-    const stepDur = duration / steps;
     form.sections.forEach(s => { s.start = s.startBar * meter.steps; s.end = s.start + s.bars * meter.steps; });
+    const tempoMoves = planTempo(rng.fork('tempo plan'), style, form.sections, targetPulse);
+    const { pace, stepDur, stepDurAt, shortest } = paced(form.sections, duration);
 
     const swingRng = rng.fork('swing');
     const swing = meter.compound ? 0 : (style.swing / 3);
-    const swingUnit = stepDur * 2 < 0.2 ? 2 : swingRng.pick([1, 2]);
+    const swingUnit = shortest * 2 < 0.2 ? 2 : swingRng.pick([1, 2]);
 
     const song = {
         id, style, meter, key, plan, duration,
         phrase: form.phrase, sections: form.sections,
-        bars, steps, stepDur, swing, swingUnit,
+        bars, steps, swing, swingUnit,
+        /** Seconds per step at the home tempo, and as planned at a step (tempo.js). */
+        stepDur, stepDurAt, pace,
         bpm: 60 / (stepDur * meter.pulse),
-        /** Sixteenths are slow enough to be heard as distinct notes. */
-        fine: stepDur >= 0.08,
+        /** Sixteenths are slow enough to be heard as distinct notes, even in the fastest section. */
+        fine: shortest >= 0.08,
+        /** Shortest comfortable note, in steps, in the fastest section. */
+        minLen: Math.max(1, Math.ceil(0.1 / shortest)),
         shared: {},
     };
     song.chords = buildTimeline(rng.fork('harmony'), song);
@@ -80,6 +88,7 @@ export function compose(id) {
         };
     });
     arrange(rng.fork('arrange'), song);
+    texture(rng.fork('texture'), song);
     song.ending = pickEnding(rng.fork('ending'), style);
 
     for (const part of song.parts) {
@@ -91,7 +100,8 @@ export function compose(id) {
 
     Object.assign(song, cut(rng.fork('cuts'), song));
     song.ornaments = ornament(rng.fork('ornaments'), song);
-    Object.assign(song, timing(rng.fork('timing'), song));
+    const { time, stepAt, inflections } = timing(rng.fork('timing'), song);
+    Object.assign(song, { time, stepAt, tempo: [...tempoMoves, ...inflections] });
     /** What is going on `seconds` into the song: { step, chord, section } (swing ignored). */
     song.at = seconds => {
         const step = clamp(Math.floor(song.stepAt(seconds)), 0, steps - 1);
@@ -111,7 +121,10 @@ export function compose(id) {
  */
 function context(song, part, rng) {
     const memos = new Map();
+    const idioms = new Map();
     const [quiet, loud] = part.def.dynamics ?? [1, 1];
+    const factors = bias(song.style, part.name);
+    const plays = (entry, layer) => !layer || !entry.layers || entry.layers.includes(layer);
     const ctx = {
         song, part, rng,
         meter: song.meter,
@@ -119,15 +132,15 @@ function context(song, part, rng) {
         register: part.register,
         sections: song.sections,
         shared: song.shared,
-        /** Shortest comfortable note, in steps. */
-        minLen: Math.max(1, Math.ceil(0.1 / song.stepDur)),
+        minLen: song.minLen,
         fine: song.fine,
         /** Every bar of a section: { b, bar0 } (index within the section, first step). */
         bars: section => Array.from({ length: section.bars }, (_, b) => ({ b, bar0: section.start + b * song.meter.steps })),
         chordAt: step => chordAt(song.chords, step),
         regionsIn: (from, to) => regionsIn(song.chords, from, to),
+        /** The sections the part plays in: { section, level, layer, focus } (texture.js). */
         activeSections: () => song.sections
-            .map(section => ({ section, level: part.levels[section.index] }))
+            .map(section => ({ section, level: part.levels[section.index], layer: part.layers[section.index], focus: section.focus === part.name }))
             .filter(x => x.level > 0),
         /** Velocity scale for a section level (0.4 .. 1), from the part's dynamics [quiet, loud]. */
         loudness: level => quiet + (loud - quiet) * level,
@@ -140,10 +153,35 @@ function context(song, part, rng) {
             if (!memos.has(id)) memos.set(id, build(rng.fork(label, key)));
             return memos.get(id);
         },
-        /** A key of the part's idiom table (weights may be functions of ctx), leaning as the song's type says. */
-        choose: table => rng.choose(table, ctx, bias(song.style, part.name)),
+        /**
+         * A key of the part's idiom table (weights may be functions of ctx),
+         * leaning as the song's type says. With a layer, one of the idioms
+         * that play in it (entry.layers, all if absent). The choice is made
+         * once per table and layer; a part keeps the idioms it already plays
+         * where they fit, so it changes idiom only where its layer asks.
+         */
+        choose: (table, layer) => {
+            if (!idioms.has(table)) idioms.set(table, { r: rng.fork('idiom', idioms.size), by: new Map() });
+            const { r, by } = idioms.get(table);
+            const key = layer ?? 'any';
+            if (!by.has(key)) {
+                const fitting = Object.fromEntries(Object.entries(table).filter(([, entry]) => plays(entry, layer)));
+                const kept = new Set(by.values());
+                const lean = Object.fromEntries(Object.keys(table).map(name => [name, (factors[name] ?? 1) * (kept.has(name) ? 4 : 1)]));
+                by.set(key, r.fork(key).choose(Object.keys(fitting).length ? fitting : table, ctx, lean));
+            }
+            return by.get(key);
+        },
     };
     return ctx;
+}
+
+/** A section as role:material+bars, its tempo if not home (start>end), and its focus: verse:A8x1.5/lead. */
+function section(s) {
+    const r = x => Math.round(x * 100) / 100;
+    const [a, b] = s.tempo;
+    const tempo = a === 1 && b === 1 ? '' : a === b ? `x${r(a)}` : `x${r(a)}>${r(b)}`;
+    return `${s.role}:${s.material}${s.bars}${tempo}/${s.focus}`;
 }
 
 function describe(song) {
@@ -158,7 +196,7 @@ function describe(song) {
     const effects = tags([fx.delay && 'delay', fx.pump && 'pump', ...fx.inserts.map(i => i.type)]);
     const parts = song.parts.map(p => `${p.name}${p.label ? `:${p.label}` : ''}(${p.patch?.family ?? song.kit.family})`);
     return `#${song.id} · ${song.style.type} · ${NOTE_NAMES[song.key.root]} ${song.key.scale.name} · ${song.meter.name} @ ${Math.round(song.bpm)}${song.tempo.map(t => ` ${t}`).join('')}`
-        + `${song.swing ? ' swing' : ''} · ${song.sections.map(s => `${s.role}:${s.material}${s.bars}`).join(' ')}`
+        + `${song.swing ? ' swing' : ''} · ${song.sections.map(section).join(' ')}`
         + ` · ${song.plan.method} harmony${harmony ? ` (${harmony})` : ''} · ${song.palette.map(([w]) => w).join('+')}${song.tuning.name === 'equal' ? '' : `, ${song.tuning.name} tuning`}${effects ? ` (${effects})` : ''}`
         + ` · ${parts.join(', ')}${song.stops.length ? ` · stops: ${tags(song.stops)}` : ''}${song.ornaments.length ? ` · ornaments: ${song.ornaments.join(', ')}` : ''} · ending: ${song.ending}`;
 }

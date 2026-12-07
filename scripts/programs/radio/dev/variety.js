@@ -32,6 +32,8 @@ const ASPECTS = {
     'bass sound': family('bass'),
     idioms: s => s.parts.map(p => `${p.name}:${(p.label ?? '').split(/[@/ :]/)[0]}`).join(' '),
     tempo: s => s.tempo.join(' ') || 'steady',
+    texture: s => s.sections.map((x, i) => `${x.focus}:${s.parts.map(p => p.layers[i]?.[0] ?? '.').join('')}`).join(' '),
+    focus: s => [...new Set(s.sections.map(x => x.focus))].join(' '),
     tuning: s => s.tuning.name,
     ornaments: s => s.ornaments.join(' ') || 'none',
     ending: s => s.ending,

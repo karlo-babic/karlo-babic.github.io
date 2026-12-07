@@ -1,11 +1,30 @@
 /**
  * Drum kit. A groove is generated from the meter's accent map, so it works in
  * any meter: the feel decides where kicks and snares go, the hat mode decides
- * the subdivision. Each material gets its own groove (plus an alternate bar,
- * and a busier version for its returns), with fills at phrase ends, crashes
- * on arrivals and snare rolls in builds.
+ * the subdivision. Both follow the section's layer: half time and quarter
+ * hats when slow, sixteenths when fast. Each material gets its own groove
+ * (plus an alternate bar, and a busier version for its returns), with fills
+ * at phrase ends, crashes on arrivals and snare rolls in builds.
  */
 import { euclid } from '../meter.js';
+
+/** Where kicks and snares go. */
+const FEELS = {
+    backbeat: { weight: 1.2, layers: ['mid', 'fast'] },
+    four:     { weight: ({ meter, style }) => (meter.compound || meter.odd ? 0.2 : 0.5 + style.energy), layers: ['mid', 'fast'] },
+    half:     { weight: 1, layers: ['slow'] },
+    broken:   { weight: ({ style }) => 0.3 + style.complexity, layers: ['mid', 'fast'] },
+    sparse:   { weight: ({ style }) => 1.1 - style.energy, layers: ['slow', 'mid'] },
+};
+
+/** The hats' subdivision: whether a step of a pulse group gets a hat (o: the step's offset in its group, g: the group's length), or a euclidean spread. */
+const HATS = {
+    pulse:      { weight: 1, layers: ['slow'], at: o => o === 0 },
+    eighths:    { weight: 1.2, layers: ['mid'], at: o => o % 2 === 0 },
+    offbeat:    { weight: 0.6, layers: ['mid'], at: (o, g) => (g === 4 ? o === 2 : o === 2 || o === 4) },
+    sixteenths: { weight: 1, layers: ['fast'], at: () => true },
+    euclid:     { weight: ({ style }) => 0.2 + style.complexity * 0.5, layers: ['mid', 'fast'], euclid: true },
+};
 
 export default {
     name: 'drums',
@@ -18,28 +37,23 @@ export default {
     sitsOutBreaks: true,
     sound: 'kit',
     dynamics: [0.7, 1],
+    leads: 0.4,
+    layers: { slow: 0.6, mid: 1, fast: 0.8 },
 
     compose(ctx) {
         const { rng, meter, song, style, fine } = ctx;
         const { steps, starts, accent, backbeats, halfBar } = meter;
-        const even = !meter.compound && !meter.odd;
 
-        const feel = rng.weighted([
-            ['backbeat', 1.2], ['four', even ? 0.5 + style.energy : 0.2], ['half', 0.6],
-            ['broken', 0.3 + style.complexity], ['sparse', 1.1 - style.energy],
-        ]);
-        const hats = rng.weighted([
-            ['eighths', 1.2], ['sixteenths', fine ? 0.3 + style.energy * 0.6 : 0], ['offbeat', feel === 'four' ? 1.5 : 0.3],
-            ['pulse', 0.5], ['euclid', 0.2 + style.complexity * 0.5],
-        ]);
-        const snareVoice = rng.weighted([['snare', 1], ['clap', 0.5], ['rim', feel === 'sparse' ? 0.8 : 0.1]]);
+        const snareVoice = rng.weighted([['snare', 1], ['clap', 0.5], ['rim', 0.1 + 0.6 * (1 - style.energy)]]);
         const ghosts = style.complexity * 0.25;
 
         const groupOf = p => starts.filter(s => s <= p).length - 1;
         const offset = p => p - starts[groupOf(p)];
         const empty = () => new Array(steps).fill(0);
 
-        const groove = (r) => {
+        const groove = (r, layer) => {
+            const feel = ctx.choose(FEELS, layer);
+            const hats = ctx.choose(HATS, layer);
             const kick = empty(), snare = empty(), hat = empty(), open = empty();
             const backs = feel === 'half' ? [halfBar] : feel === 'sparse' ? (r.chance(0.5) ? [backbeats[backbeats.length - 1] ?? halfBar] : []) : backbeats;
             backs.forEach(p => { snare[p] = 1; });
@@ -55,46 +69,45 @@ export default {
                 free.splice(free.indexOf(p), 1);
             }
 
-            const hatPattern = {
-                eighths: p => offset(p) % 2 === 0,
-                sixteenths: () => true,
-                offbeat: p => (meter.groups[groupOf(p)] === 4 ? offset(p) === 2 : offset(p) === 2 || offset(p) === 4),
-                pulse: p => offset(p) === 0,
-            }[hats];
-            const eu = euclid(steps, r.int(Math.ceil(steps / 4), Math.ceil(steps * 0.6)), r.int(0, steps - 1));
-            for (let p = 0; p < steps; p++) hat[p] = hats === 'euclid' ? eu[p] : hatPattern(p) ? 1 : 0;
+            const eu = layer === 'fast'
+                ? euclid(steps, r.int(Math.ceil(steps / 2), Math.ceil(steps * 0.8)), r.int(0, steps - 1))
+                : euclid(steps, r.int(Math.ceil(steps / 4), Math.ceil(steps / 2)), r.int(0, steps - 1));
+            for (let p = 0; p < steps; p++) hat[p] = HATS[hats].euclid ? eu[p] : HATS[hats].at(offset(p), meter.groups[groupOf(p)]) ? 1 : 0;
             if (r.chance(hats === 'offbeat' ? 0.5 : 0.2)) {
                 const opens = [...Array(steps).keys()].filter(p => hat[p] && accent[p] < 0.6);
                 if (opens.length) open[r.pick(opens)] = 1;
             }
             for (let p = 0; p < steps; p++) if (!snare[p] && accent[p] <= 0.2 && r.chance(ghosts)) snare[p] = 0.3;
-            return { kick, snare, hat, open };
+            return { kick, snare, hat, open, label: `${feel}/${hats}` };
         };
 
         /** The groove grown busier for a returning section: one more kick, filled-in hats, maybe an open hat. */
-        const develop = (r, { kick, snare, hat, open }) => {
-            const more = { kick: kick.slice(), snare, hat: hat.slice(), open: open.slice() };
+        const develop = (r, { kick, snare, hat, open, label }, layer) => {
+            const more = { kick: kick.slice(), snare, hat: hat.slice(), open: open.slice(), label };
             const free = [...Array(steps).keys()].filter(p => p > 0 && !kick[p] && !snare[p] && (fine || p % 2 === 0));
             if (free.length) more.kick[r.pick(free)] = 1;
-            for (let p = 0; p < steps; p += fine ? 1 : 2) if (r.chance(p % 2 ? 0.25 : 0.5)) more.hat[p] = 1;
+            const grid = layer === 'fast' ? 1 : layer === 'mid' ? 2 : meter.pulse;
+            for (let p = 0; p < steps; p += grid) if (r.chance(0.5)) more.hat[p] = 1;
             const opens = [...Array(steps).keys()].filter(p => more.hat[p] && accent[p] < 0.6);
             if (opens.length && r.chance(0.4)) more.open[r.pick(opens)] = 1;
             return more;
         };
 
         /**
-         * A material's groove: a main bar and an alternate one that keeps the
-         * main bar's first-half kicks; on its returns, both grown busier.
+         * A material's groove in a layer: a main bar and an alternate one in
+         * the same feel that keeps the main bar's first-half kicks; on its
+         * returns, both grown busier.
          */
-        const grooveFor = section => {
-            const base = ctx.memo('groove', section.material, r => {
-                const A = groove(r);
-                const B = r.chance(0.5) ? groove(r.fork('alt')) : A;
+        const grooveFor = (section, layer) => {
+            const key = `${section.material}.${layer}`;
+            const base = ctx.memo('groove', key, r => {
+                const A = groove(r, layer);
+                const B = r.chance(0.5) ? groove(r.fork('alt'), layer) : A;
                 B.kick = B.kick.map((v, p) => (p < steps / 2 ? A.kick[p] : v));
                 return { A, B };
             });
             if (!section.occurrence) return base;
-            return ctx.memo('return', section.material, r => ({ A: develop(r, base.A), B: develop(r.fork('alt'), base.B) }));
+            return ctx.memo('return', key, r => ({ A: develop(r, base.A, layer), B: develop(r.fork('alt'), base.B, layer) }));
         };
 
         const events = [];
@@ -112,8 +125,10 @@ export default {
         };
 
         let prevEnergy = 0;
-        for (const { section, level } of ctx.activeSections()) {
-            const { A, B } = grooveFor(section);
+        const labels = new Set();
+        for (const { section, level, layer } of ctx.activeSections()) {
+            const { A, B } = grooveFor(section, layer);
+            labels.add(A.label);
             ctx.shared.kick ??= {};
             ctx.shared.kick[section.material] ??= A.kick;
             const r = rng.fork('section', section.index);
@@ -145,6 +160,6 @@ export default {
         }
         const active = ctx.activeSections();
         if (song.ending !== 'fade' && active.at(-1)?.section === ctx.sections.at(-1)) hit(song.steps - steps, 'crash', 0.8);
-        return { events, label: `${feel}/${hats}` };
+        return { events, label: [...labels].join(' ') };
     },
 };

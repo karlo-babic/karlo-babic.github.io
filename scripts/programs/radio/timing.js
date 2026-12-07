@@ -3,7 +3,8 @@
  *
  *   swing:  inside each pair of swing units, the first stretches and the
  *           second shrinks;
- *   tempo:  the tempo over the song, a product of changes (below), or steady.
+ *   tempo:  the planned tempo (song.pace, tempo.js) times the inflections
+ *           the players add to it (below).
  *
  * The tempo is integrated step by step and scaled so that the song still
  * fills its duration: a slower ending makes the rest a little faster.
@@ -13,11 +14,11 @@ import { bias } from './types.js';
 import { ENDINGS } from './cuts.js';
 
 /**
- * Tempo changes: how likely each is for a song (times the song type's
- * factor, at most certain), and the relative tempo it gives each step
- * (1 = the nominal tempo).
+ * Inflections: how likely each is for a song (times the song type's factor,
+ * types.js 'tempo', at most certain), and the factor it gives the tempo at
+ * each step.
  */
-const CHANGES = {
+const INFLECTIONS = {
     /** Slowing over the last bar or two into the final chord. */
     ritardando: {
         likely: song => (ENDINGS[song.ending].fade ? 0 : 0.15 + 0.45 * song.style.feel),
@@ -50,22 +51,14 @@ const CHANGES = {
             };
         },
     },
-    /** A band gradually rushing over the song. */
-    accelerando: {
-        likely: song => 0.3 * song.style.energy * song.style.feel,
-        make: (rng, song) => {
-            const gain = rng.float(0.02, 0.06);
-            return step => 1 + (gain * step) / song.steps;
-        },
-    },
 };
 
-/** { time(step) -> seconds, stepAt(seconds) -> step (swing ignored), tempo: names of the changes } */
+/** { time(step) -> seconds, stepAt(seconds) -> step (swing ignored), inflections: their names } */
 export function timing(rng, song) {
     const { steps, duration, swing, swingUnit } = song;
     const factors = bias(song.style, 'tempo');
-    const tempo = Object.keys(CHANGES).filter(name => rng.chance(Math.min(1, CHANGES[name].likely(song) * (factors[name] ?? 1))));
-    const rates = tempo.map(name => CHANGES[name].make(rng.fork(name), song));
+    const inflections = Object.keys(INFLECTIONS).filter(name => rng.chance(Math.min(1, INFLECTIONS[name].likely(song) * (factors[name] ?? 1))));
+    const rates = [song.pace, ...inflections.map(name => INFLECTIONS[name].make(rng.fork(name), song))];
     const rate = step => rates.reduce((r, f) => r * f(step), 1);
 
     // Seconds at each whole step, scaled to fill the duration.
@@ -93,5 +86,5 @@ export function timing(rng, song) {
         }
         return lo + clamp((seconds - at[lo]) / (at[lo + 1] - at[lo]), 0, 1);
     };
-    return { time: step => straight(swung(step)), stepAt, tempo };
+    return { time: step => straight(swung(step)), stepAt, inflections };
 }

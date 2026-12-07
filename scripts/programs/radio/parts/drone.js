@@ -18,6 +18,8 @@ export default {
     sound: 'drone',
     register: [24, 40],
     dynamics: [0.6, 1],
+    leads: 0.1,
+    layers: { slow: 1 },
 
     compose(ctx) {
         const { rng, song, meter } = ctx;

@@ -3,11 +3,15 @@
  * chords (re-anchored on each one) or holds fixed pitches with only clashing
  * notes adjusted, like a guitar riff or a minimalist pattern. Its period is
  * one or two bars, or (more often in complex songs) a cycle against the bar,
- * so it drifts across the barline as in minimalism and IDM.
+ * so it drifts across the barline as in minimalism and IDM. Its density
+ * follows the section's layer (texture.js): one figure per layer.
  */
 import { mod } from '../theory.js';
 import { pickCycle } from '../meter.js';
 import { makeMotif, realize } from '../melody.js';
+
+/** Notes per pulse, and the grid in steps, in each layer. */
+const DENSITY = { slow: [[0.5, 1], 2], mid: [[1.2, 2], 2], fast: [[2, 3.5], 1] };
 
 export default {
     name: 'riff',
@@ -19,6 +23,8 @@ export default {
     sound: 'pluck',
     register: [52, 76],
     dynamics: [0.55, 0.9],
+    leads: 0.8,
+    layers: { slow: 0.3, mid: 1, fast: 0.7 },
 
     compose(ctx) {
         const { rng, meter, song, style } = ctx;
@@ -28,15 +34,17 @@ export default {
         const bars = cycle || meter.steps >= 20 ? 1 : rng.pick([1, 1, 2]);
         const period = frame.steps * bars;
         const follow = rng.chance(0.6);
-        const motif = makeMotif(rng, frame, bars, {
-            density: rng.float(1.5, 3), syncopation: rng.float(0.3, 0.8), grid: ctx.fine ? 1 : 2,
-            leap: 0.15, range: 0.6, legato: rng.float(0.4, 0.9),
+        const syncopation = rng.float(0.3, 0.8), legato = rng.float(0.4, 0.9);
+        const motifFor = layer => ctx.memo('motif', layer, r => {
+            const [[lo, hi], grid] = DENSITY[layer];
+            return makeMotif(r, frame, bars, { density: r.float(lo, hi), syncopation, grid, leap: 0.15, range: 0.6, legato });
         });
         const sound = rng.chance(0.5) ? rng.pick(['keys', 'lead', 'bass']) : undefined;
         const center = rng.int(lo + 4, hi - 6);
 
         const events = [];
-        for (const { section, level } of ctx.activeSections()) {
+        for (const { section, level, layer } of ctx.activeSections()) {
+            const motif = motifFor(layer);
             // Fixed riffs anchor on the tonic every time instead of on the current chord.
             const anchorPcs = follow ? null : [mod(song.key.root + section.transpose, 12)];
             for (let at0 = section.start; at0 < section.end; at0 += period) {

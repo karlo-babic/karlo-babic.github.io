@@ -1,22 +1,26 @@
 /**
  * Rhythmic chords: stabs, off-beat skanks, driving eighths, syncopated comping
- * or strummed chords, voiced with smooth voice leading.
+ * or strummed chords, voiced with smooth voice leading. The comping follows
+ * the section's layer (texture.js), keeping one style where it can.
  */
 import { voiceChord } from '../theory.js';
 import { makeRhythm } from '../melody.js';
 
-/** Comping styles: where in the bar the chord is struck (steps), per material. */
+/** Comping styles: where in the bar the chord is struck (steps), per material and layer. */
 const COMPING = {
-    offbeat:    { weight: 0.8, onsets: ({ starts, groups }) => starts.map((s, i) => s + groups[i] / 2) },
-    pulse:      { weight: 0.8, onsets: ({ starts }) => starts.slice() },
-    eighths:    { weight: ({ style }) => 0.3 + style.energy * 0.7, onsets: ({ steps }) => [...Array(steps).keys()].filter(p => p % 2 === 0) },
+    offbeat:    { weight: 0.8, layers: ['slow'], onsets: ({ starts, groups }) => starts.map((s, i) => s + groups[i] / 2) },
+    pulse:      { weight: 0.8, layers: ['slow'], onsets: ({ starts }) => starts.slice() },
+    eighths:    { weight: ({ style }) => 0.3 + style.energy * 0.7, layers: ['mid'], onsets: ({ steps }) => [...Array(steps).keys()].filter(p => p % 2 === 0) },
     syncopated: {
         weight: ({ style }) => 0.6 + style.complexity,
-        onsets: (meter, r, fine) => makeRhythm(r, meter, 1, { density: r.float(0.6, 1.4), syncopation: r.float(0.5, 0.9), grid: fine ? 1 : 2 }).map(n => n.at),
+        layers: ['mid', 'fast'],
+        onsets: (meter, r, layer) => makeRhythm(r, meter, 1, layer === 'fast'
+            ? { density: r.float(1.6, 2.6), syncopation: r.float(0.4, 0.8), grid: 1 }
+            : { density: r.float(0.6, 1.4), syncopation: r.float(0.5, 0.9), grid: 2 }).map(n => n.at),
     },
-    charleston: { weight: ({ meter }) => (meter.groups.length >= 3 ? 0.4 : 0), onsets: ({ starts, groups }) => [0, starts[1] + groups[1] / 2] },
-    strum:      { weight: 0.6, onsets: ({ starts }) => starts.slice(), strum: true },
-    long:       { weight: ({ style }) => 0.5 + (1 - style.energy) * 0.5, onsets: () => [0], hold: true },
+    charleston: { weight: ({ meter }) => (meter.groups.length >= 3 ? 0.4 : 0), layers: ['slow'], onsets: ({ starts, groups }) => [0, starts[1] + groups[1] / 2] },
+    strum:      { weight: 0.6, layers: ['slow', 'mid'], onsets: ({ starts, steps }, r, layer) => (layer === 'mid' ? [...Array(steps).keys()].filter(p => p % 2 === 0) : starts.slice()), strum: true },
+    long:       { weight: ({ style }) => 0.5 + (1 - style.energy) * 0.5, layers: ['slow'], onsets: () => [0], hold: true },
 };
 
 export default {
@@ -28,19 +32,23 @@ export default {
     sound: 'keys',
     register: [52, 79],
     dynamics: [0.6, 0.95],
+    leads: 0.3,
+    layers: { slow: 1, mid: 0.8, fast: 0.3 },
 
     compose(ctx) {
         const { rng, meter } = ctx;
-        const name = ctx.choose(COMPING);
-        const comping = COMPING[name];
+        const used = new Set();
         const gate = rng.float(0.35, 0.9);
         const count = rng.int(3, 4);
         const [lo, hi] = ctx.register;
 
         const events = [];
         let prev = null;
-        for (const { section, level } of ctx.activeSections()) {
-            const ats = ctx.memo('pattern', section.material, r => comping.onsets(meter, r, ctx.fine));
+        for (const { section, level, layer } of ctx.activeSections()) {
+            const name = ctx.choose(COMPING, layer);
+            const comping = COMPING[name];
+            used.add(name);
+            const ats = ctx.memo('pattern', `${section.material}.${name}.${layer}`, r => comping.onsets(meter, r, layer));
             const vel = ctx.loudness(level);
             for (const { bar0 } of ctx.bars(section)) {
                 ats.forEach((p, i) => {
@@ -57,6 +65,6 @@ export default {
                 });
             }
         }
-        return { events, label: name };
+        return { events, label: [...used].join('+') };
     },
 };

@@ -3,6 +3,7 @@
  *
  *   data:        every family and kit a sound world names exists;
  *   determinism: the same id composes the same song;
+ *   texture:     every section's focus plays in it, every playing part has a layer it can play;
  *   score:       every note has a positive length and one of the twelve notes, every chord region
  *                follows the last, and the timeline ends with the song;
  *   events:      times inside the song, sane pitches, velocities, durations,
@@ -39,6 +40,12 @@ for (let id = 0; id < count; id++) {
     const song = compose(id);
 
     if (compose(id).summary !== song.summary) fail(id, 'not deterministic');
+
+    song.sections.forEach((section, i) => {
+        const focus = song.parts.find(p => p.name === section.focus);
+        if (!focus || !(focus.levels[i] > 0)) fail(id, `section ${i}: focus ${section.focus} does not play`);
+        for (const p of song.parts) if (p.levels[i] > 0 && !p.def.layers[p.layers[i]]) fail(id, `section ${i}: ${p.name} in layer ${p.layers[i]}`);
+    });
 
     for (const part of song.parts) {
         for (const e of part.events) {

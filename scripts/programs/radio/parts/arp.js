@@ -1,7 +1,8 @@
 /**
  * Arpeggios and broken chords: the chord's notes in a fixed order (up, down,
- * up-down, a shuffled order, Alberti, pinky) at a fixed rate. Accents fall
- * on the bar's strong beats, or on those of a cycle against the bar.
+ * up-down, a shuffled order, Alberti, pinky) at a rate set by the
+ * section's layer (texture.js). Accents fall on the bar's strong beats, or on
+ * those of a cycle against the bar.
  */
 import { voiceChord } from '../theory.js';
 import { pickCycle } from '../meter.js';
@@ -16,6 +17,13 @@ const ORDERS = {
     pinky:   { weight: 0.4, order: notes => notes.slice(0, -1).flatMap(m => [m, notes[notes.length - 1]]) }, // alternate with the top note
 };
 
+/** Steps per note in each layer: [[rate, weight], ...] for simple and compound meters. */
+const RATES = {
+    slow: { simple: [[4, 1]], compound: [[6, 1], [4, 0.3]] },
+    mid:  { simple: [[2, 1], [4 / 3, 0.3]], compound: [[3, 1], [2, 0.6]] },
+    fast: { simple: [[1, 1]], compound: [[1, 1]] },
+};
+
 export default {
     name: 'arp',
     role: 'harmony',
@@ -26,13 +34,13 @@ export default {
     sound: 'keys',
     register: [55, 86],
     dynamics: [0.55, 0.85],
+    leads: 0.6,
+    layers: { slow: 0.4, mid: 1, fast: 1 },
 
     compose(ctx) {
-        const { rng, meter, song, style } = ctx;
+        const { rng, meter, style } = ctx;
         const [lo, hi] = ctx.register;
-        const rates = [[1, 0.5 + style.energy], [2, 1], [3, meter.compound ? 0.8 : 0], [4, 0.5], [4 / 3, meter.compound ? 0 : 0.3]]
-            .filter(([r]) => r * song.stepDur >= 0.075);
-        const rate = rng.weighted(rates.length ? rates : [[4, 1]]);
+        const rateFor = layer => ctx.memo('rate', layer, r => r.weighted(RATES[layer][meter.compound ? 'compound' : 'simple']));
         const name = ctx.choose(ORDERS);
         const octaves = rng.chance(0.4) ? 2 : 1;
         const gate = rng.float(0.5, 1);
@@ -44,8 +52,10 @@ export default {
 
         const events = [];
         let prev = null;
-        for (const { section, level } of ctx.activeSections()) {
-            const step = level < 0.5 && rate < 2 ? rate * 2 : rate;
+        const rates = new Set();
+        for (const { section, level, layer } of ctx.activeSections()) {
+            const step = rateFor(layer);
+            rates.add(Math.round(step * 100) / 100);
             for (const reg of ctx.regionsIn(section.start, section.end)) {
                 const base = voiceChord(reg.chord, { lo, hi: hi - 12 * (octaves - 1), count: 3, prev });
                 prev = base;
@@ -57,6 +67,6 @@ export default {
                 }
             }
         }
-        return { events, sound, label: `${name}@${Math.round(rate * 100) / 100}${cycle ? ` in ${cycle.name}` : ''}` };
+        return { events, sound, label: `${name}@${[...rates].join('/')}${cycle ? ` in ${cycle.name}` : ''}` };
     },
 };

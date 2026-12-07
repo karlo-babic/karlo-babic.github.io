@@ -12,7 +12,8 @@
  *
  * The band also shapes the dynamics across sections: toward the end of a
  * section it may swell into a louder next section or fade into a quieter one
- * (velocity also brightens the tone, synth.js).
+ * (velocity also brightens the tone, synth.js). The part a section focuses
+ * on (texture.js) plays out a little.
  */
 import { clamp } from './theory.js';
 
@@ -23,6 +24,9 @@ const VEL_SCATTER = 0.15;
 
 /** Velocity change per unit of energy change at the end of a swell. */
 const SWELL = 0.6;
+
+/** Velocity factor of the part in focus. */
+const FOCUS = 1.12;
 
 export function perform(rng, song) {
     const end = song.duration;
@@ -36,6 +40,7 @@ export function perform(rng, song) {
         const steady = part.role === 'foundation' ? 0.5 : 1;
         const leans = {};
         const lean = voice => (leans[voice] ??= r.fork('lean', voice).float(-1, 1) * LEAN * loose * steady);
+        const lift = step => (song.sections.find(s => step < s.end)?.focus === part.name ? FOCUS : 1);
         for (const e of part.events) {
             const voice = e.drum ?? 'note';
             const hand = r.fork(voice, e.at); // the same for every note of one onset
@@ -43,7 +48,7 @@ export function perform(rng, song) {
             const t = Math.max(0, song.time(e.at) + (e.offset ?? 0) + nudge);
             if (t >= end) continue;
             const d = e.drum ? 0 : Math.min(song.time(e.at + e.len) - song.time(e.at), end + 1 - t);
-            const vel = e.vel * swell(e.at) * (1 + (2 * hand.next() - 1) * VEL_SCATTER * loose);
+            const vel = e.vel * swell(e.at) * lift(e.at) * (1 + (2 * hand.next() - 1) * VEL_SCATTER * loose);
             events.push({
                 t, d, part: index, vel: clamp(vel, 0, 1.2), drum: e.drum,
                 midi: e.drum ? undefined : tune(e.midi), slide: e.slide === undefined ? undefined : tune(e.slide), glide: e.glide,

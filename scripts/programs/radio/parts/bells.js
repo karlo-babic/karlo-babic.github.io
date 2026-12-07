@@ -16,6 +16,8 @@ export default {
     register: [74, 98],
     echoes: true,
     dynamics: [0.7, 1],
+    leads: 0.5,
+    layers: { slow: 1 },
 
     compose(ctx) {
         const { rng, meter, song } = ctx;

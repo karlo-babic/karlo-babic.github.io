@@ -16,6 +16,8 @@ export default {
     sound: 'pad',
     register: [52, 84],
     dynamics: [0.5, 0.8],
+    leads: 0.3,
+    layers: { slow: 1 },
 
     compose(ctx) {
         const { rng, song, meter } = ctx;

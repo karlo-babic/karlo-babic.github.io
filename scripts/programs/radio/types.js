@@ -11,7 +11,8 @@
  *   move     form moves (form.js)
  *   harmony  harmonic methods (harmony.js)
  *   part     parts joining the ensemble (parts/)
- *   tempo    tempo changes (timing.js)
+ *   focus    the part a section's listener follows (texture.js)
+ *   tempo    tempo moves (tempo.js) and inflections (timing.js)
  *   fx       insert effects (mix.js)
  *   ending   endings (cuts.js)
  *   tuning   tunings (tuning.js)
@@ -50,14 +51,14 @@ export const TYPES = {
     beat: {
         weight: 1,
         style: { energy: [0.45, 1], space: [0, 0.6] },
-        bias: { part: { drums: 50, perc: 4, riff: 3, lead: 0.1, counter: 0, pad: 0.4 }, role: { drop: 3 }, ending: { hit: 2 } },
+        bias: { part: { drums: 50, perc: 4, riff: 3, lead: 0.1, counter: 0, pad: 0.4 }, focus: { drums: 4, perc: 3 }, role: { drop: 3 }, ending: { hit: 2 } },
     },
 
     /** A canon: a second voice imitates the melody, a bar or two behind. */
     canon: {
         weight: 1,
         style: { complexity: [0.3, 1], space: [0, 0.8] },
-        bias: { part: { lead: 30, counter: 30 }, counter: { canon: 300 }, ornament: { mordent: 2, trill: 2, turn: 2 } },
+        bias: { part: { lead: 30, counter: 30 }, focus: { counter: 0.3 }, counter: { canon: 300 }, ornament: { mordent: 2, trill: 2, turn: 2 } },
     },
 };
 
