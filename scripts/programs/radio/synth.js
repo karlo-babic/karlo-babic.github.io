@@ -213,6 +213,24 @@ export class Synth {
         this.run([osc], t, t + decay * 1.5 + 0.05, [g]);
     }
 
+    /** Square waves at inharmonic frequencies through one filter: cowbells, metallic hats. */
+    metalHit(out, t, peak, decay, freqs, filterType, freq) {
+        const ctx = this.ctx;
+        const filter = ctx.createBiquadFilter();
+        filter.type = filterType;
+        filter.frequency.value = freq;
+        const oscs = freqs.map(f => {
+            const o = ctx.createOscillator();
+            o.type = 'square';
+            o.frequency.value = f;
+            o.connect(filter);
+            return o;
+        });
+        const g = this.hitGain(t, peak, decay);
+        filter.connect(g).connect(out);
+        this.run(oscs, t, t + decay * 1.5 + 0.05, [g]);
+    }
+
     drum(kit, name, out, t, vel) {
         const k = kit;
         switch (name) {
@@ -231,12 +249,13 @@ export class Synth {
                 this.toneHit(out, t, vel * 0.4, 0.03, 'triangle', 1700, 1700, 0);
                 this.noiseHit(out, t, vel * 0.2, 0.02, 'bandpass', 3000, 2);
                 break;
-            case 'hat':
-                this.noiseHit(out, t, vel * 0.3, k.hat.closed, 'highpass', k.hat.cutoff);
+            case 'hat': case 'open': {
+                const decay = name === 'hat' ? k.hat.closed : k.hat.open;
+                const cutoff = name === 'hat' ? k.hat.cutoff : k.hat.cutoff * 0.9;
+                if (k.hat.metal) this.metalHit(out, t, vel * 0.4, decay, k.hat.metal, 'highpass', cutoff);
+                else this.noiseHit(out, t, vel * (name === 'hat' ? 0.3 : 0.25), decay, 'highpass', cutoff);
                 break;
-            case 'open':
-                this.noiseHit(out, t, vel * 0.25, k.hat.open, 'highpass', k.hat.cutoff * 0.9);
-                break;
+            }
             case 'crash':
                 this.noiseHit(out, t, vel * 0.3, k.crash.decay, 'highpass', k.crash.cutoff);
                 break;
@@ -253,22 +272,9 @@ export class Synth {
             case 'clave':
                 this.toneHit(out, t, vel * 0.35, 0.05, 'sine', k.perc.clave, k.perc.clave, 0);
                 break;
-            case 'cowbell': {
-                const g = this.hitGain(t, vel * 0.18, 0.3);
-                const filter = this.ctx.createBiquadFilter();
-                filter.type = 'bandpass';
-                filter.frequency.value = k.perc.cowbell * 2;
-                const oscs = [1, 1.48].map(m => {
-                    const o = this.ctx.createOscillator();
-                    o.type = 'square';
-                    o.frequency.value = k.perc.cowbell * m;
-                    o.connect(filter);
-                    return o;
-                });
-                filter.connect(g).connect(out);
-                this.run(oscs, t, t + 0.5, [g]);
+            case 'cowbell':
+                this.metalHit(out, t, vel * 0.18, 0.3, [1, 1.48].map(m => k.perc.cowbell * m), 'bandpass', k.perc.cowbell * 2);
                 break;
-            }
             case 'shaker':
                 this.noiseHit(out, t, vel * 0.15, 0.06, 'highpass', 6000, 0.7, 0.01);
                 break;

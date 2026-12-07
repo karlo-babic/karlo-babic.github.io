@@ -1,15 +1,16 @@
 /**
  * The song's mix: bus effects (reverb, delay, tone, drive, crush, modulation,
- * pumping), their automation over the song (filter sweeps, the fade-out), and
- * how long the song keeps sounding after its last note. player.js builds the
- * audio graph from this description.
+ * pumping, a loudness trim), their automation over the song (filter sweeps,
+ * the fade-out), and how long the song keeps sounding after its last note.
+ * player.js builds the audio graph from this description.
  */
-
-/** The longest drum sound (a crash) rings for this long. */
-const KIT_RING = 3.5;
+import { clamp } from './theory.js';
 
 /** Share of the song a fade-out ending takes. */
 const FADE = 0.12;
+
+/** The median song's estimated loudness, which every song is trimmed towards. */
+const LOUDNESS_TARGET = 0.63;
 
 export function mix(rng, song) {
     const fx = chooseFx(rng.fork('fx'), song);
@@ -30,7 +31,27 @@ function chooseFx(rng, song) {
         crush: style.era === 'chip' && style.grit > 0.75 ? rng.int(6, 8) : 0,
         modulation: modulation(rng.fork('modulation'), style),
         pump: pump(rng.fork('pump'), song),
+        trim: trim(song),
     };
+}
+
+/**
+ * Gain towards the target loudness. The loudness is a model: the RMS over the
+ * song of every note's amplitude (velocity, part gain, patch level), each note
+ * counted for as long as it sounds at level. So the trim corrects only half
+ * the difference (in dB), and at most 6 dB either way.
+ */
+function trim(song) {
+    let energy = 0;
+    for (const e of song.events) {
+        const part = song.parts[e.part];
+        const amp = e.vel * part.gain * (part.patch?.level ?? 1);
+        const env = part.patch?.env;
+        const sounding = e.drum ? 0.15 : env.s > 0.2 ? e.d * env.s * env.s : Math.min(e.d, env.d);
+        energy += amp * amp * sounding;
+    }
+    const loudness = Math.sqrt(energy / song.duration);
+    return clamp(Math.sqrt(LOUDNESS_TARGET / Math.max(loudness, 1e-3)), 0.5, 2);
 }
 
 /**
@@ -79,6 +100,7 @@ function automate(rng, song, fx) {
 /** Seconds from the song's start until it is silent: the last release, then the reverb tail. */
 export function ringOut(song) {
     const lastEnd = Math.max(0, ...song.events.map(e => e.t + e.d));
-    const release = Math.max(KIT_RING, ...song.parts.filter(p => p.patch).map(p => p.patch.env.r * 1.3 + 0.05));
+    const kit = song.kit.crash.decay * 1.5 + 0.05; // the longest drum sound
+    const release = Math.max(kit, ...song.parts.filter(p => p.patch).map(p => p.patch.env.r * 1.3 + 0.05));
     return lastEnd + release + song.fx.reverb.seconds;
 }

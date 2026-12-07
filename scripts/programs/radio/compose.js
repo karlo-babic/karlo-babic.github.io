@@ -4,8 +4,8 @@
  *
  * Pipeline: style -> meter, key, harmonic plan, tempo -> form (fitted to the
  * slot) -> chord timeline -> ensemble -> arrangement -> ending kind -> parts
- * -> cuts (cuts.js: pushes, stops, ending) -> mix (mix.js) -> performance
- * (perform.js): a flat, time-sorted event list in seconds.
+ * -> cuts (cuts.js: pushes, stops, ending) -> performance (perform.js): a
+ * flat, time-sorted event list in seconds -> mix (mix.js).
  */
 import { Rng, hash } from './rng.js';
 import { SLOT_SECONDS } from './clock.js';
@@ -94,8 +94,8 @@ export function compose(id) {
     }
 
     Object.assign(song, cut(rng.fork('cuts'), song));
-    Object.assign(song, mix(rng.fork('mix'), song));
     song.events = perform(rng.fork('perform'), song);
+    Object.assign(song, mix(rng.fork('mix'), song));
     song.ringOut = ringOut(song);
     song.hue = rng.fork('look').int(0, 359);
     song.summary = describe(song);
@@ -150,7 +150,7 @@ function describe(song) {
         chords.some(r => r.push) && 'pushed',
     ]);
     const effects = tags([fx.delay && 'delay', fx.pump && 'pump', fx.modulation?.kind, fx.drive && 'drive', fx.crush && 'crush']);
-    const parts = song.parts.map(p => `${p.name}${p.label ? `:${p.label}` : ''}${p.patch ? `(${p.patch.family})` : ''}`);
+    const parts = song.parts.map(p => `${p.name}${p.label ? `:${p.label}` : ''}(${p.patch?.family ?? song.kit.family})`);
     return `#${song.id} · ${NOTE_NAMES[song.key.root]} ${song.key.scale.name} · ${song.meter.name} @ ${Math.round(song.bpm)}`
         + `${song.swing ? ' swing' : ''} · ${song.form} (${song.sections.map(s => s.material + s.bars).join(' ')})`
         + ` · ${song.plan.method} harmony${harmony ? ` (${harmony})` : ''} · ${song.style.era}${effects ? ` (${effects})` : ''}`

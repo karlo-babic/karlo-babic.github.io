@@ -12,11 +12,21 @@
  *   glide:   seconds of portamento for slid notes
  *   level:   loudness compensation
  *
- * Instruments come in families grouped by sound world (era), so a song's
- * instruments usually belong together. Every patch then gets general
- * modifiers (envelope pace, filter, sub and octave layers, unison, breath,
- * vibrato), so a family sounds different from song to song. synth.js is the
- * only code that turns these descriptions into audio.
+ * A kit describes the drums and percussion of one song:
+ *
+ *   kick:   { wave, f0, f1 (Hz: the pitch falls from f0 to f1), bend (s), decay, click }
+ *   snare:  { tone (Hz), toneDecay, toneMix, noiseDecay, color (Hz: the noise band) }
+ *   hat:    { cutoff (Hz), closed, open (decays), metal: square-wave frequencies, or null for noise }
+ *   tom:    the low tom's pitch;  crash: { decay, cutoff }
+ *   perc:   { conga, bongo, clave, cowbell } pitches
+ *   tone:   a lowpass on the whole kit (Hz)
+ *
+ * Instruments and kits come in families grouped by sound world (era), so a
+ * song's sounds usually belong together. Every patch and kit then gets
+ * general modifiers (for patches: envelope pace, filter, sub and octave
+ * layers, unison, breath, vibrato; for kits: tuning and length), so a family
+ * sounds different from song to song. synth.js is the only code that turns
+ * these descriptions into audio.
  */
 import { ERAS } from './style.js';
 
@@ -118,21 +128,82 @@ function modify(rng, patch, lowEnd) {
     return out;
 }
 
-/** Drum and percussion sounds for one song. */
+/** The square waves of an analog drum machine's metallic hats (Hz). */
+const METAL = [205.3, 304.4, 369.6, 522.7, 540, 800];
+
+const KITS = {
+    /** Console drums: a pitched triangle kick, short bursts of noise. */
+    chip: r => ({
+        kick: { wave: 'triangle', f0: r.float(150, 300), f1: r.float(45, 70), bend: r.float(0.03, 0.08), decay: r.float(0.1, 0.25), click: 0 },
+        snare: { tone: r.float(180, 300), toneDecay: 0.05, toneMix: r.float(0.4, 0.8), noiseDecay: r.float(0.06, 0.15), color: r.float(3000, 7000) },
+        hat: { cutoff: r.float(7000, 10000), closed: 0.03, open: 0.15, metal: null },
+        crash: { decay: r.float(0.5, 1), cutoff: 5000 },
+    }),
+    /** A drum machine with a long, pitched kick and metallic hats. */
+    boom: r => ({
+        kick: { wave: 'sine', f0: r.float(100, 160), f1: r.float(40, 52), bend: r.float(0.04, 0.12), decay: r.float(0.5, 1.1), click: r.float(0, 0.1) },
+        snare: { tone: r.float(160, 240), toneDecay: r.float(0.08, 0.15), toneMix: r.float(0.5, 0.8), noiseDecay: r.float(0.1, 0.2), color: r.float(3000, 6000) },
+        hat: { cutoff: r.float(7000, 9000), closed: r.float(0.03, 0.06), open: r.float(0.25, 0.5), metal: METAL },
+        crash: { decay: r.float(1, 2), cutoff: 5000 },
+    }),
+    /** A punchy drum machine: a short kick with a click, a noisy snare. */
+    punch: r => ({
+        kick: { wave: 'sine', f0: r.float(180, 260), f1: r.float(45, 58), bend: r.float(0.02, 0.05), decay: r.float(0.15, 0.3), click: r.float(0.2, 0.45) },
+        snare: { tone: r.float(180, 260), toneDecay: r.float(0.04, 0.08), toneMix: r.float(0.2, 0.45), noiseDecay: r.float(0.15, 0.28), color: r.float(4000, 7000) },
+        hat: { cutoff: r.float(8000, 11000), closed: r.float(0.03, 0.06), open: r.float(0.2, 0.4), metal: null },
+        crash: { decay: r.float(1.2, 2), cutoff: r.float(5000, 7000) },
+    }),
+    /** Digital and thin: a very short kick, a high snare, glassy metallic hats. */
+    tight: r => ({
+        kick: { wave: 'sine', f0: r.float(200, 300), f1: r.float(55, 75), bend: r.float(0.01, 0.03), decay: r.float(0.08, 0.16), click: r.float(0.3, 0.5) },
+        snare: { tone: r.float(250, 350), toneDecay: r.float(0.03, 0.06), toneMix: r.float(0.3, 0.6), noiseDecay: r.float(0.06, 0.14), color: r.float(5000, 8000) },
+        hat: { cutoff: r.float(9000, 12000), closed: r.float(0.02, 0.04), open: r.float(0.12, 0.25), metal: METAL.map(f => f * 1.5) },
+        crash: { decay: r.float(0.6, 1.2), cutoff: r.float(6000, 8000) },
+    }),
+    /** A played kit: a dull kick, a rattling snare, washy cymbals. */
+    acoustic: r => ({
+        kick: { wave: 'sine', f0: r.float(90, 130), f1: r.float(50, 65), bend: r.float(0.02, 0.05), decay: r.float(0.2, 0.35), click: r.float(0.1, 0.25) },
+        snare: { tone: r.float(170, 230), toneDecay: r.float(0.06, 0.1), toneMix: r.float(0.3, 0.5), noiseDecay: r.float(0.18, 0.3), color: r.float(1800, 3500) },
+        hat: { cutoff: r.float(6000, 8500), closed: r.float(0.05, 0.09), open: r.float(0.35, 0.6), metal: null },
+        crash: { decay: r.float(1.4, 2.2), cutoff: r.float(3000, 5000) },
+        tone: r.float(5000, 9000),
+    }),
+    /** Played softly: a felt kick, a brushed snare (almost all noise), dark cymbals. */
+    brush: r => ({
+        kick: { wave: 'sine', f0: r.float(80, 110), f1: r.float(48, 60), bend: r.float(0.03, 0.06), decay: r.float(0.25, 0.4), click: 0 },
+        snare: { tone: r.float(170, 230), toneDecay: 0.06, toneMix: r.float(0.05, 0.15), noiseDecay: r.float(0.25, 0.4), color: r.float(1500, 3000) },
+        hat: { cutoff: r.float(5000, 7000), closed: r.float(0.06, 0.1), open: r.float(0.4, 0.7), metal: null },
+        crash: { decay: r.float(1.5, 2.2), cutoff: r.float(2500, 4000) },
+        tone: r.float(3000, 6000),
+    }),
+};
+
+const KIT_ERAS = { chip: ['chip'], analog: ['boom', 'punch'], fm: ['tight', 'punch'], organic: ['acoustic', 'brush'] };
+
+/** The longest a crash may ring (s), so the song's ring-out stays bounded. */
+const CRASH_MAX = 2.3;
+
+/**
+ * Drum and percussion sounds for one song: a kit family of the song's sound
+ * world (usually), tuned up or down and made longer or shorter as a whole.
+ * Dark songs dull the kit further.
+ */
 export function makeKit(rng, style) {
-    const chip = style.era === 'chip';
-    const boomy = rng.chance(0.25 + 0.3 * (1 - style.brightness));
+    const era = rng.chance(0.75) ? style.era : rng.pick(ERAS);
+    const family = rng.pick(KIT_ERAS[era]);
+    const kit = KITS[family](rng);
+    const tune = Math.pow(2, rng.float(-0.3, 0.3));
+    const length = Math.pow(2, rng.float(-0.5, 0.5));
+    const bright = 0.7 + style.brightness * 0.4;
+    const { kick, snare, hat, crash } = kit;
     return {
-        kick: {
-            wave: chip ? 'triangle' : 'sine',
-            f0: rng.float(110, 260), f1: rng.float(38, 58), bend: rng.float(0.02, 0.09),
-            decay: boomy ? rng.float(0.4, 0.9) : rng.float(0.12, 0.3), click: rng.float(0, 0.4),
-        },
-        snare: { tone: rng.float(150, 260), toneDecay: rng.float(0.04, 0.1), noiseDecay: rng.float(0.08, 0.25), color: rng.float(1200, 6000), toneMix: rng.float(0.2, 0.7) },
-        hat: { cutoff: rng.float(5500, 10000) * (0.7 + style.brightness * 0.4), closed: rng.float(0.025, 0.07), open: rng.float(0.18, 0.45) },
-        tom: rng.float(85, 150),
-        crash: { decay: rng.float(0.8, 2.2), cutoff: rng.float(3000, 7000) },
+        family,
+        kick: { ...kick, f0: kick.f0 * tune, f1: kick.f1 * tune, decay: kick.decay * length },
+        snare: { ...snare, tone: snare.tone * tune, toneDecay: snare.toneDecay * length, noiseDecay: snare.noiseDecay * length, color: snare.color * bright },
+        hat: { ...hat, cutoff: hat.cutoff * bright, closed: hat.closed * length, open: hat.open * length, metal: hat.metal?.map(f => f * tune) ?? null },
+        tom: rng.float(85, 150) * tune,
+        crash: { ...crash, decay: Math.min(crash.decay * length, CRASH_MAX) },
         perc: { conga: rng.float(180, 260), bongo: rng.float(330, 450), clave: rng.float(2000, 2800), cowbell: rng.float(520, 600) },
-        tone: style.brightness < 0.3 || (style.era === 'organic' && rng.chance(0.5)) ? rng.float(3000, 8000) : 20000,
+        tone: Math.min(kit.tone ?? 20000, style.brightness < 0.3 ? rng.float(3000, 8000) : 20000),
     };
 }

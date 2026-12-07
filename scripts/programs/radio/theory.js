@@ -74,9 +74,14 @@ const NAMES = {
 };
 const nameOf = pcs => NAMES[pcs.join()] ?? `scale ${pcs.map((p, i) => (pcs[i + 1] ?? 12) - p).join('')}`;
 
-/** A few candidate scales (more altered the more exotic the style); the one nearest the mood is favoured. */
+/**
+ * The key: a root and a scale. How far the scale strays from the familiar
+ * modes follows the style's exotic axis: no altered notes below about 0.4,
+ * then one, two, three. Of a few candidates, the one nearest the mood is favoured.
+ */
 export function pickKey(rng, style) {
-    const candidates = Array.from({ length: 6 }, () => makeScale(rng, Math.floor(rng.next() * (1 + 4 * style.exotic))));
+    const alterations = () => Math.max(0, Math.floor((style.exotic - 0.4 + rng.float(-0.05, 0.05)) / 0.2) + 1);
+    const candidates = Array.from({ length: 6 }, () => makeScale(rng, alterations()));
     const pcs = rng.weighted(candidates.map(c => [c, (1 - Math.abs(brightness(c) - style.mood) / 2) ** 4]));
     const root = rng.int(0, 11);
     return { root, scale: { name: nameOf(pcs), pcs }, pcs: transposePcs(pcs, root) };

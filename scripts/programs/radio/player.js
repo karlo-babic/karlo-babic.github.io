@@ -1,6 +1,6 @@
 /**
  * Plays composed songs. Each song gets a Deck: its own mixer (part buses,
- * reverb, delay, tone filter, modulation, pumping, fades) mounted at an
+ * reverb, delay, tone filter, modulation, pumping, trim, fades) mounted at an
  * absolute audio-clock start time. Decks overlap only while one song's tail
  * rings into the next.
  */
@@ -103,7 +103,9 @@ export class Player {
             last = shaper;
         }
         if (fx.modulation) last = this.modulate(last, fx.modulation, node, sources);
-        last.connect(level).connect(this.out);
+        const trim = node(ctx.createGain());
+        trim.gain.value = fx.trim;
+        last.connect(trim).connect(level).connect(this.out);
 
         const verb = node(ctx.createConvolver());
         verb.buffer = this.synth.impulse(fx.reverb.seconds, fx.reverb.damp);
