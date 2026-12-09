@@ -40,7 +40,7 @@ export function alterScale(rng, pcs) {
     return playable(next) ? next : null;
 }
 
-export function makeScale(rng, alterations) {
+function makeScale(rng, alterations) {
     const chain = Array.from({ length: rng.int(5, 7) }, (_, i) => mod(i * 7, 12));
     let pcs = transposePcs(chain, -rng.pick(chain));
     for (let done = 0, tries = 0; done < alterations && tries < 30; tries++) {

@@ -32,7 +32,7 @@ import { mod, pcDistance, makeChord, transposeChord, transposePcs, consonance, a
 import { derive } from './grammar.js';
 
 /** Chord built by stacking scale degrees (step 2 = thirds, step 3 = fourths). */
-export function degreeChord(key, degree, { size = 3, step = 2 } = {}) {
+function degreeChord(key, degree, { size = 3, step = 2 } = {}) {
     const rel = key.scale.pcs;
     const n = rel.length;
     const at = d => rel[mod(d, n)] + 12 * Math.floor(d / n);
@@ -178,7 +178,7 @@ const CUTS = {
 /** The twelve-bar blues, as root offsets from the tonic per bar (two common forms). */
 const BLUES = [[0, 0, 0, 0, 5, 5, 0, 0, 7, 5, 0, 7], [0, 5, 0, 0, 5, 5, 0, 0, 7, 5, 0, 7]];
 
-export const HARMONY = {
+const HARMONY = {
     cycle: {
         /** The tonic prolonged back to itself, moving at least once (one chord throughout is static). */
         whole: {
@@ -302,7 +302,7 @@ function invert(rng, prog, amount) {
 
 /**
  * The whole song's chord timeline. Also sets section.transpose, and on the
- * plan the cycle kind of the first material (plan.method) and the
+ * plan the cycle kind of the first material (plan.shape) and the
  * approaches most used (plan.motions).
  */
 export function buildTimeline(rng, song) {
@@ -315,7 +315,7 @@ export function buildTimeline(rng, song) {
         const r = rng.fork('material', m);
         const { prog, tally: t } = progression(r, song);
         const kind = ['whole', 'pedal', 'static', 'blues'].find(k => t.get(`cycle.${k}`));
-        if (i === 0) plan.method = kind;
+        if (i === 0) plan.shape = kind;
         for (const [k, n] of t) tally.set(k, (tally.get(k) ?? 0) + n);
         // How composed (rather than looped) the bass line is.
         const flow = kind === 'whole' ? 1 - style.repetition : 0;

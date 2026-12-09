@@ -35,7 +35,7 @@
  */
 import { Rng } from './rng.js';
 
-export class Derivation {
+class Derivation {
     /**
      * rules: the grammar. rng: an Rng. lean: (symbol, alt) -> factor.
      * env: constants for the rules. memory: Map key -> [values], shared

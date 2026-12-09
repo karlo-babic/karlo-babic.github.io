@@ -50,8 +50,8 @@ const ROLES = {
  * sweep:    a filter sweep over it: 'rise' | 'dip' | 'open' (mix.js)
  * ramp:     energy rises across it, into a drum roll
  * activity: how busy melodies are
- * distinct: melodies get motifs of their own, even on material heard before
- * free:     melodies run free of the song's motifs and rhythmic grid
+ * distinct: melodies get lines of their own, even on material heard before
+ * free:     melodies recall less of what was heard and leave the groove
  */
 const PLAYS = { texture: null, sweep: null, ramp: false, activity: 1, distinct: false, free: false };
 

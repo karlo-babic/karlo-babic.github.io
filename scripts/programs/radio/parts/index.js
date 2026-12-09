@@ -13,7 +13,7 @@
  *                  ctx.activeSections() gives each section's layer and relation, and the part plays them
  *   pan:           'center' or 'front'; otherwise parts alternate left and right
  *   lowEnd:        keeps its low frequencies (everything else is high-passed)
- *   calm, bias:    arrangement hints (plays in quiet sections; entry threshold shift)
+ *   calm, entry:   arrangement hints (plays in quiet sections; shift of its entry threshold, higher enters later)
  *   sitsOutBreaks: drops out of breakdowns
  *   echoes:        recalls the lead in intros, breaks and outros that have no melody
  * compose(ctx) returns { events, label?, sound? }: events in steps, { at, len, midi, vel, slide?, glide?, offset? }
@@ -42,7 +42,7 @@ import bells from './bells.js';
 import cloud from './cloud.js';
 import loops from './loops.js';
 
-export const CATALOG = [drums, perc, bass, drone, pad, loops, chords, arp, lead, counter, riff, bells, cloud];
+const CATALOG = [drums, perc, bass, drone, pad, loops, chords, arp, lead, counter, riff, bells, cloud];
 
 /** Parts that can carry a song on their own (not only rhythm or bass). */
 const carries = def => def.role !== 'rhythm' && def.role !== 'foundation';

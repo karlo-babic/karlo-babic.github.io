@@ -1,10 +1,9 @@
 /**
- * Second voice. With a lead it either harmonises it (a third or sixth below),
- * answers it in its rests, imitates it a little later (a canon), or moves
- * slowly through chord tones (guide tones).
- * Without a lead it becomes a gentle secondary melody. Its answers are lines
- * (lines.js) derived from the lead's memory, so they recall the lead's
- * figures: the two voices imitate each other.
+ * Second voice. With a lead it harmonises it (a third or sixth below),
+ * imitates it a little later (a canon), answers it in its rests with a line
+ * of its own that recalls the lead's figures (lines.js, from the lead's
+ * memory), or moves slowly through chord tones (guide tones). Without a
+ * lead, the answers and guide tones are a secondary melody.
  */
 import { scaleStep, snap, fold, mod } from '../theory.js';
 import { deriveLine, renderLine, recalling } from '../lines.js';

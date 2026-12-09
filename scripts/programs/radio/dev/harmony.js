@@ -24,7 +24,7 @@ let materials = 0, chords = 0;
 for (let id = 0; id < count; id++) {
     const song = compose(id);
     const { plan, meter } = song;
-    kinds[plan.method] = (kinds[plan.method] ?? 0) + 1;
+    kinds[plan.shape] = (kinds[plan.shape] ?? 0) + 1;
     for (const m of plan.motions) motions[m] = (motions[m] ?? 0) + 1;
     const lines = [];
     const seen = new Set();
@@ -39,7 +39,7 @@ for (let id = 0; id < count; id++) {
         progressions.add(regions.map(r => `${mod(r.chord.root - song.key.root - s.transpose, 12)}${symbol(r.chord).replace(/^[A-G]#?/, '')}`).join(' '));
         lines.push(`${s.material}: ${text}`);
     }
-    if (id < shown) console.log(`#${id} ${song.style.type} ${NOTE_NAMES[song.key.root]} ${song.key.scale.name} ${meter.name} | ${plan.method} ${plan.motions.join('+')}\n   ${lines.join('\n   ')}`);
+    if (id < shown) console.log(`#${id} ${song.style.type} ${NOTE_NAMES[song.key.root]} ${song.key.scale.name} ${meter.name} | ${plan.shape} ${plan.motions.join('+')}\n   ${lines.join('\n   ')}`);
 }
 
 const share = obj => Object.entries(obj).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${Math.round((100 * n) / count)}%`).join(', ');

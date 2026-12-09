@@ -20,7 +20,7 @@ export default {
     name: 'lead',
     role: 'melody',
     likely: () => 0.85,
-    bias: -0.1,
+    entry: -0.1,
     gain: 0.42,
     sends: [0.3, 0.2],
     pan: 'front',

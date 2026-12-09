@@ -6,7 +6,7 @@
  * hears the same thing at the same moment without any server.
  */
 
-export const EPOCH = 1773593949000;
+const EPOCH = 1773593949000;
 export const SLOT_SECONDS = 60;
 
 export class StationClock {

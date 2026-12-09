@@ -31,7 +31,7 @@ export function arrange(rng, song) {
 
     for (const part of parts) {
         const r = rng.fork(part.name);
-        part.threshold = clamp(THRESHOLD[part.def.role] + (part.def.bias ?? 0) + r.float(-0.2, 0.2), 0, 0.85);
+        part.threshold = clamp(THRESHOLD[part.def.role] + (part.def.entry ?? 0) + r.float(-0.2, 0.2), 0, 0.85);
         part.levels = sections.map(s => {
             const e = part.def.calm ? 1 - s.energy : s.energy;
             const x = e + r.fork(s.material, s.role).float(-0.12, 0.12) - part.threshold;

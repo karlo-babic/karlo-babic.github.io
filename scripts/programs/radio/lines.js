@@ -152,7 +152,7 @@ function heads(d, a, at) {
     return out;
 }
 
-export const LINE = {
+const LINE = {
     phrase: {
         /** A body moving to the goal, and the goal held to the end (the cadence). */
         arrive: {

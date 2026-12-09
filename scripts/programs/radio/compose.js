@@ -144,13 +144,13 @@ function context(song, part, rng) {
                 return { section, level: part.levels[i], layer: part.layers[i], relation: part.relations[i], focus: section.focus === part.name };
             })
             .filter(x => x.level > 0),
-        /** For a relation to the groove, a weight per step for makeRhythm (at -> factor), or null. */
+        /** For a relation to the groove, a weight per step (at -> factor), or null (texture.js). */
         lean: relation => lean(song, relation),
         /** Velocity scale for a section level (0.4 .. 1), from the part's dynamics [quiet, loud]. */
         loudness: level => quiet + (loud - quiet) * level,
         /**
          * build(rng.fork(label, key)), made once per (label, key) and then reused:
-         * material that returns with its section (a groove, a riff, a motif).
+         * material that returns with its section (a groove, a riff, a line).
          */
         memo: (label, key, build) => {
             const id = `${label}/${key}`;
@@ -159,10 +159,11 @@ function context(song, part, rng) {
         },
         /**
          * A key of the part's idiom table (weights may be functions of ctx),
-         * as the song leans on it (style.lean, by the part's name). With a layer, one of the idioms
-         * that play in it (entry.layers, all if absent). The choice is made
-         * once per table and layer; a part keeps the idioms it already plays
-         * where they fit, so it changes idiom only where its layer asks.
+         * as the song leans on it (style.lean, by the part's name). With a
+         * layer, one of the idioms that play in it (entry.layers, all if
+         * absent). The choice is made once per table and layer; a part keeps
+         * the idioms it already plays where they fit, so it changes idiom
+         * only where its layer asks.
          */
         choose: (table, layer) => {
             if (!idioms.has(table)) idioms.set(table, { r: rng.fork('idiom', idioms.size), by: new Map() });
@@ -201,6 +202,6 @@ function describe(song) {
     const parts = song.parts.map(p => `${p.name}${p.label ? `:${p.label}` : ''}(${p.patch?.family ?? song.kit.family})`);
     return `#${song.id} · ${song.style.type} · ${NOTE_NAMES[song.key.root]} ${song.key.scale.name} · ${song.meter.name} @ ${Math.round(song.bpm)}${song.tempo.map(t => ` ${t}`).join('')}`
         + `${song.swing ? ' swing' : ''}, ${song.groove.name} groove · ${song.sections.map(section).join(' ')}`
-        + ` · ${song.plan.method} harmony ${song.plan.motions.join('+')}${harmony ? ` (${harmony})` : ''} · ${song.palette.map(([w]) => w).join('+')}${song.tuning.name === 'equal' ? '' : `, ${song.tuning.name} tuning`}${effects ? ` (${effects})` : ''}`
+        + ` · ${song.plan.shape} harmony ${song.plan.motions.join('+')}${harmony ? ` (${harmony})` : ''} · ${song.palette.map(([w]) => w).join('+')}${song.tuning.name === 'equal' ? '' : `, ${song.tuning.name} tuning`}${effects ? ` (${effects})` : ''}`
         + ` · ${parts.join(', ')}${song.stops.length ? ` · stops: ${tags(song.stops)}` : ''}${song.ornaments.length ? ` · ornaments: ${song.ornaments.join(', ')}` : ''} · ending: ${song.ending}`;
 }

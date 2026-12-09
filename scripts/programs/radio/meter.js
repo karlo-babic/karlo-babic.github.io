@@ -9,7 +9,7 @@
  */
 
 /** A meter from its pulse groups in steps: [4, 4, 6] is 7/8 as 2+2+3. */
-export function buildMeter(groups) {
+function buildMeter(groups) {
     const starts = [];
     let steps = 0;
     for (const g of groups) { starts.push(steps); steps += g; }
