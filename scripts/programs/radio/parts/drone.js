@@ -29,12 +29,13 @@ export default {
         const low = ctx.register[0] + rng.int(0, 6);
         const maxLen = meter.steps * 16;
         const events = [];
-        const hold = (at, len, pc, vel) => {
+        /** The note `pc` from `at` for `len` steps, with its fifth above if that is among `pcs` (the chord's, or the key's under a pedal). */
+        const hold = (at, len, pc, vel, pcs) => {
             for (let t = at; t < at + len; t += maxLen) {
                 const l = Math.min(maxLen, at + len - t);
                 const midi = placeAbove(pc, low);
                 events.push({ at: t, len: l, midi, vel });
-                if (fifth) events.push({ at: t, len: l, midi: midi + 7, vel: vel * 0.5 });
+                if (fifth && pcs.includes(mod(pc + 7, 12))) events.push({ at: t, len: l, midi: midi + 7, vel: vel * 0.5 });
             }
         };
 
@@ -42,19 +43,19 @@ export default {
             const { end } = section;
             const vel = ctx.loudness(level);
             if (!follow) {
-                hold(section.start, end - section.start, mod(song.key.root + section.transpose, 12), vel);
+                hold(section.start, end - section.start, mod(song.key.root + section.transpose, 12), vel, song.key.pcs.map(pc => mod(pc + section.transpose, 12)));
                 continue;
             }
             let runAt = section.start;
-            let runPc = ctx.chordAt(section.start).bass;
+            let run = ctx.chordAt(section.start);
             for (const reg of ctx.regionsIn(section.start, end)) {
-                if (reg.chord.bass !== runPc) {
-                    hold(runAt, reg.at - runAt, runPc, vel);
+                if (reg.chord.bass !== run.bass) {
+                    hold(runAt, reg.at - runAt, run.bass, vel, run.pcs);
                     runAt = reg.at;
-                    runPc = reg.chord.bass;
+                    run = reg.chord;
                 }
             }
-            hold(runAt, end - runAt, runPc, vel);
+            hold(runAt, end - runAt, run.bass, vel, run.pcs);
         }
         return { events, label: follow ? 'follow' : 'pedal' };
     },
