@@ -1,8 +1,9 @@
 /**
- * Hand percussion: two or three voices, each on its own euclidean (or clave/bell)
- * pattern. Works alongside the kit or alone, for lighter or more "world" grooves.
- * A voice's pattern spans a bar, or a cycle against the bar (cross-rhythm),
- * and is sparser or denser with the section's layer (texture.js).
+ * Hand percussion: two or three voices, each on its own euclidean pattern,
+ * locked to the groove, answering it, or apart (texture.js). Works alongside
+ * the kit or alone, for lighter or more "world" grooves. A voice's pattern
+ * spans a bar, or a cycle against the bar (cross-rhythm), and is sparser or
+ * denser with the section's layer.
  */
 import { euclid, pickCycle } from '../meter.js';
 
@@ -25,36 +26,37 @@ export default {
     dynamics: [0.7, 1],
     leads: 0.4,
     layers: { slow: 0.3, mid: 1, fast: 0.6 },
+    relations: { lock: 0.6, answer: 0.6, apart: 0.6 },
 
     compose(ctx) {
         const { rng, meter, style } = ctx;
         const voices = rng.shuffle(VOICES).slice(0, rng.int(2, 3));
-        const special = {
-            '4/4': [0, 3, 6, 10, 12],             // son clave
-            '12/8': [0, 4, 8, 10, 14, 18, 20],     // standard bell pattern (in sixteenths)
-            '6/8': [0, 4, 6, 8],
-        }[meter.name];
-
         const lines = voices.map((voice, i) => {
             const r = rng.fork(voice);
             const frame = voice !== 'shaker' && i > 0 && r.chance(0.1 + 0.4 * style.complexity) ? pickCycle(r.fork('cycle'), meter) : meter;
-            const clave = special && i === 0 && r.chance(0.5);
-            return { voice, frame, clave };
+            return { voice, frame };
         });
-        /** A line's pattern in a layer: the clave or bell pattern as it is, or a euclidean one. */
-        const patternOf = ({ voice, frame, clave }, layer) => ctx.memo(voice, layer, r => {
+        /**
+         * A line's pattern in a layer: a euclidean spread of hits, turned to
+         * sit on the groove or between its hits as the relation says (a
+         * shaker starts on the beat, a line in a cycle runs free).
+         */
+        const patternOf = ({ voice, frame }, layer, relation) => ctx.memo(voice, `${layer}.${relation}`, r => {
             const { steps } = frame;
-            if (clave && layer === 'mid') return [...Array(steps)].map((_, p) => (special.includes(p) ? 1 : 0));
             const [lo, hi] = FILL[layer][voice === 'shaker' ? 'shaker' : 'other'];
-            const count = Math.max(1, Math.round(steps * r.float(lo, hi)));
-            return euclid(steps, count, voice === 'shaker' ? 0 : r.int(0, steps - 1));
+            const base = euclid(steps, Math.max(1, Math.round(steps * r.float(lo, hi))));
+            const lean = voice === 'shaker' || frame !== meter ? null : ctx.lean(relation);
+            if (!lean) return voice === 'shaker' ? base : euclid(steps, base.filter(Boolean).length, r.int(0, steps - 1));
+            const turns = [...Array(steps).keys()].map(k => base.map((_, p) => base[(p + k) % steps]));
+            const fit = pattern => pattern.reduce((sum, hit, p) => sum + (hit ? Math.log(lean(p)) : 0), 0);
+            return r.weighted(turns.map(t => [t, Math.exp(2 * fit(t))]));
         });
 
         const events = [];
-        for (const { section, level, layer } of ctx.activeSections()) {
+        for (const { section, level, layer, relation } of ctx.activeSections()) {
             for (const line of lines) {
                 const { voice, frame } = line;
-                const pattern = patternOf(line, layer);
+                const pattern = patternOf(line, layer, relation);
                 if (voice === 'cowbell' && level < 0.6) continue;
                 for (let at = section.start; at < section.end; at++) {
                     const p = (at - section.start) % frame.steps;

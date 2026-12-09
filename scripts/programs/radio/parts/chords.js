@@ -6,7 +6,7 @@
 import { voiceChord } from '../theory.js';
 import { makeRhythm } from '../melody.js';
 
-/** Comping styles: where in the bar the chord is struck (steps), per material and layer. */
+/** Comping styles: onsets(meter, r, layer, lean) -> where in the bar the chord is struck (steps), per material and layer. */
 const COMPING = {
     offbeat:    { weight: 0.8, layers: ['slow'], onsets: ({ starts, groups }) => starts.map((s, i) => s + groups[i] / 2) },
     pulse:      { weight: 0.8, layers: ['slow'], onsets: ({ starts }) => starts.slice() },
@@ -14,9 +14,9 @@ const COMPING = {
     syncopated: {
         weight: ({ style }) => 0.6 + style.complexity,
         layers: ['mid', 'fast'],
-        onsets: (meter, r, layer) => makeRhythm(r, meter, 1, layer === 'fast'
-            ? { density: r.float(1.6, 2.6), syncopation: r.float(0.4, 0.8), grid: 1 }
-            : { density: r.float(0.6, 1.4), syncopation: r.float(0.5, 0.9), grid: 2 }).map(n => n.at),
+        onsets: (meter, r, layer, lean) => makeRhythm(r, meter, 1, layer === 'fast'
+            ? { density: r.float(1.6, 2.6), syncopation: r.float(0.4, 0.8), grid: 1, lean }
+            : { density: r.float(0.6, 1.4), syncopation: r.float(0.5, 0.9), grid: 2, lean }).map(n => n.at),
     },
     charleston: { weight: ({ meter }) => (meter.groups.length >= 3 ? 0.4 : 0), layers: ['slow'], onsets: ({ starts, groups }) => [0, starts[1] + groups[1] / 2] },
     strum:      { weight: 0.6, layers: ['slow', 'mid'], onsets: ({ starts, steps }, r, layer) => (layer === 'mid' ? [...Array(steps).keys()].filter(p => p % 2 === 0) : starts.slice()), strum: true },
@@ -34,6 +34,7 @@ export default {
     dynamics: [0.6, 0.95],
     leads: 0.3,
     layers: { slow: 1, mid: 0.8, fast: 0.3 },
+    relations: { lock: 0.6, answer: 0.6, apart: 0.6 },
 
     compose(ctx) {
         const { rng, meter } = ctx;
@@ -44,11 +45,11 @@ export default {
 
         const events = [];
         let prev = null;
-        for (const { section, level, layer } of ctx.activeSections()) {
+        for (const { section, level, layer, relation } of ctx.activeSections()) {
             const name = ctx.choose(COMPING, layer);
             const comping = COMPING[name];
             used.add(name);
-            const ats = ctx.memo('pattern', `${section.material}.${name}.${layer}`, r => comping.onsets(meter, r, layer));
+            const ats = ctx.memo('pattern', `${section.material}.${name}.${layer}.${relation}`, r => comping.onsets(meter, r, layer, ctx.lean(relation)));
             const vel = ctx.loudness(level);
             for (const { bar0 } of ctx.bars(section)) {
                 ats.forEach((p, i) => {

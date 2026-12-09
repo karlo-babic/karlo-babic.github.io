@@ -5,7 +5,7 @@
  * Pipeline: style (type, world, axes: style.js) -> meter, key, harmonic plan,
  * tempo -> form (fitted to the slot) -> tempo plan (tempo.js) -> chord
  * timeline -> palette and kit -> ensemble -> arrangement -> texture
- * (texture.js: rhythmic layers and focus) -> ending kind -> parts
+ * (texture.js: groove, focus, rhythmic layers) -> ending kind -> parts
  * -> cuts (cuts.js: pushes, stops, ending) -> ornaments (ornaments.js) ->
  * timing (timing.js: swing and tempo inflections) -> performance
  * (perform.js): a flat, time-sorted event list in seconds -> mix (mix.js).
@@ -19,7 +19,7 @@ import { planForm } from './form.js';
 import { planTempo, paced } from './tempo.js';
 import { planHarmony, buildTimeline, chordAt, regionsIn } from './harmony.js';
 import { arrange } from './arrange.js';
-import { texture } from './texture.js';
+import { texture, lean } from './texture.js';
 import { chooseEnsemble, placeRegisters } from './parts/index.js';
 import { makePatch } from './sounds.js';
 import { makeKit } from './kits.js';
@@ -138,10 +138,15 @@ function context(song, part, rng) {
         bars: section => Array.from({ length: section.bars }, (_, b) => ({ b, bar0: section.start + b * song.meter.steps })),
         chordAt: step => chordAt(song.chords, step),
         regionsIn: (from, to) => regionsIn(song.chords, from, to),
-        /** The sections the part plays in: { section, level, layer, focus } (texture.js). */
+        /** The sections the part plays in: { section, level, layer, relation, focus } (texture.js). */
         activeSections: () => song.sections
-            .map(section => ({ section, level: part.levels[section.index], layer: part.layers[section.index], focus: section.focus === part.name }))
+            .map(section => {
+                const i = section.index;
+                return { section, level: part.levels[i], layer: part.layers[i], relation: part.relations[i], focus: section.focus === part.name };
+            })
             .filter(x => x.level > 0),
+        /** For a relation to the groove, a weight per step for makeRhythm (at -> factor), or null. */
+        lean: relation => lean(song, relation),
         /** Velocity scale for a section level (0.4 .. 1), from the part's dynamics [quiet, loud]. */
         loudness: level => quiet + (loud - quiet) * level,
         /**
@@ -196,7 +201,7 @@ function describe(song) {
     const effects = tags([fx.delay && 'delay', fx.pump && 'pump', ...fx.inserts.map(i => i.type)]);
     const parts = song.parts.map(p => `${p.name}${p.label ? `:${p.label}` : ''}(${p.patch?.family ?? song.kit.family})`);
     return `#${song.id} · ${song.style.type} · ${NOTE_NAMES[song.key.root]} ${song.key.scale.name} · ${song.meter.name} @ ${Math.round(song.bpm)}${song.tempo.map(t => ` ${t}`).join('')}`
-        + `${song.swing ? ' swing' : ''} · ${song.sections.map(section).join(' ')}`
+        + `${song.swing ? ' swing' : ''}, ${song.groove.name} groove · ${song.sections.map(section).join(' ')}`
         + ` · ${song.plan.method} harmony${harmony ? ` (${harmony})` : ''} · ${song.palette.map(([w]) => w).join('+')}${song.tuning.name === 'equal' ? '' : `, ${song.tuning.name} tuning`}${effects ? ` (${effects})` : ''}`
         + ` · ${parts.join(', ')}${song.stops.length ? ` · stops: ${tags(song.stops)}` : ''}${song.ornaments.length ? ` · ornaments: ${song.ornaments.join(', ')}` : ''} · ending: ${song.ending}`;
 }

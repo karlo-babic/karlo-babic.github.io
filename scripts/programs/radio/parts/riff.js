@@ -19,12 +19,12 @@ export default {
     likely: s => 0.2 + 0.3 * s.repetition,
     gain: 0.3,
     sends: [0.2, 0.15],
-    makesRoom: true,
     sound: 'pluck',
     register: [52, 76],
     dynamics: [0.55, 0.9],
     leads: 0.8,
     layers: { slow: 0.3, mid: 1, fast: 0.7 },
+    relations: { lock: 0.7, answer: 0.5, apart: 0.7 },
 
     compose(ctx) {
         const { rng, meter, song, style } = ctx;
@@ -35,16 +35,17 @@ export default {
         const period = frame.steps * bars;
         const follow = rng.chance(0.6);
         const syncopation = rng.float(0.3, 0.8), legato = rng.float(0.4, 0.9);
-        const motifFor = layer => ctx.memo('motif', layer, r => {
+        const motifFor = (layer, relation) => ctx.memo('motif', `${layer}.${relation}`, r => {
             const [[lo, hi], grid] = DENSITY[layer];
-            return makeMotif(r, frame, bars, { density: r.float(lo, hi), syncopation, grid, leap: 0.15, range: 0.6, legato });
+            const lean = cycle ? null : ctx.lean(relation); // a cycle runs against the bar, and so against the groove
+            return makeMotif(r, frame, bars, { density: r.float(lo, hi), syncopation, grid, leap: 0.15, range: 0.6, legato, lean });
         });
         const sound = rng.chance(0.5) ? rng.pick(['keys', 'lead', 'bass']) : undefined;
         const center = rng.int(lo + 4, hi - 6);
 
         const events = [];
-        for (const { section, level, layer } of ctx.activeSections()) {
-            const motif = motifFor(layer);
+        for (const { section, level, layer, relation } of ctx.activeSections()) {
+            const motif = motifFor(layer, relation);
             // Fixed riffs anchor on the tonic every time instead of on the current chord.
             const anchorPcs = follow ? null : [mod(song.key.root + section.transpose, 12)];
             for (let at0 = section.start; at0 < section.end; at0 += period) {

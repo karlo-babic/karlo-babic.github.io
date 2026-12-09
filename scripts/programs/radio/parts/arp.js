@@ -30,7 +30,6 @@ export default {
     likely: s => 0.3 + 0.5 * s.complexity,
     gain: 0.24,
     sends: [0.35, 0.3],
-    makesRoom: true,
     sound: 'keys',
     register: [55, 86],
     dynamics: [0.55, 0.85],

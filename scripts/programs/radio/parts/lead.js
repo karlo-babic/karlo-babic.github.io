@@ -27,6 +27,7 @@ export default {
     dynamics: [0.7, 1],
     leads: 3,
     layers: { slow: 0.7, mid: 1, fast: 0.6 },
+    relations: { apart: 1, lock: 0.3, answer: 0.15 },
 
     compose(ctx) {
         const { rng, meter, song, style } = ctx;
@@ -41,8 +42,8 @@ export default {
         const shift = cell ? rng.pick([0, 1, -1, 2, -2]) : 0;
         const place = rng.next(); // where in each layer's range the density falls
 
-        /** Motifs, phrase plan and pitch centre per material and layer (distinct sections get their own). */
-        const materialFor = (section, layer) => ctx.memo('material', `${section.material}.${section.distinct ? section.role : ''}.${layer}`, r => {
+        /** Motifs, phrase plan and pitch centre per material, layer and relation (distinct sections get their own). */
+        const materialFor = (section, { layer, relation }) => ctx.memo('material', `${section.material}.${section.distinct ? section.role : ''}.${layer}.${relation}`, r => {
             const [dlo, dhi] = DENSITY[layer];
             const density = (dlo + (dhi - dlo) * clamp(place + r.float(-0.15, 0.15))) * (meter.compound ? 1.3 : 1);
             const grid = Math.max(ctx.minLen, density < 0.9 ? 2 : 1);
@@ -51,6 +52,7 @@ export default {
                 syncopation, ...motion, grid: section.free ? ctx.minLen : grid,
                 legato: clamp(legato + r.float(-0.15, 0.15), 0.25, 1),
                 cell: section.free ? 0 : cell, shift,
+                lean: section.free ? null : ctx.lean(relation),
             };
             const a = makeMotif(r, meter, motifBars, opts);
             const related = m => (r.chance(0.5) ? vary(r, m, 0.8) : makeMotif(r, meter, motifBars, opts));
@@ -62,8 +64,8 @@ export default {
 
         const events = [];
         const densities = new Set();
-        for (const { section, level, layer } of ctx.activeSections()) {
-            const mat = materialFor(section, layer);
+        for (const { section, level, layer, relation } of ctx.activeSections()) {
+            const mat = materialFor(section, { layer, relation });
             densities.add(Math.round(mat.density * 10) / 10);
             const phraseSteps = motifBars * segments * meter.steps;
             const phrases = Math.ceil((section.bars * meter.steps) / phraseSteps);
@@ -94,7 +96,7 @@ export default {
         const heard = {};
         for (const s of ctx.sections) heard[s.material] = (heard[s.material] ?? 0) + s.bars;
         const main = ctx.sections.reduce((a, s) => (heard[s.material] > heard[a.material] ? s : a));
-        const { motifs, center } = materialFor(main, ctx.part.layers[main.index] ?? 'mid');
+        const { motifs, center } = materialFor(main, { layer: ctx.part.layers[main.index] ?? 'mid', relation: ctx.part.relations[main.index] ?? 'apart' });
         ctx.shared.theme = { motif: motifs.a, center };
         const figure = cell ? (shift ? `sequence ${shift > 0 ? '+' : ''}${shift}` : 'ostinato') : '';
         return { events, label: [`${[...densities].join('/')}/pulse`, figure].filter(Boolean).join(' ') };

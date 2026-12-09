@@ -22,15 +22,16 @@ const SHAPES = {
 
 /**
  * Onsets over `bars` bars. density: notes per pulse. syncopation: 0 favours
- * strong beats, 1 favours off-beats. grid: smallest spacing in steps.
+ * strong beats, 1 favours off-beats. grid: smallest spacing in steps. lean:
+ * a further weight per step (the groove, ctx.lean), or null.
  */
-export function makeRhythm(rng, meter, bars, { density = 1, syncopation = 0.3, grid = 1, legato = 0.9 } = {}) {
+export function makeRhythm(rng, meter, bars, { density = 1, syncopation = 0.3, grid = 1, legato = 0.9, lean = null } = {}) {
     const total = meter.steps * bars;
     const slots = [];
     for (let at = 0; at < total; at += grid) slots.push(at);
     const weight = at => {
         const a = meter.accent[at % meter.steps];
-        return (1 - syncopation) * a + syncopation * (1.05 - a) * 0.7 + 0.05;
+        return ((1 - syncopation) * a + syncopation * (1.05 - a) * 0.7 + 0.05) * (lean ? lean(at) : 1);
     };
     const mean = slots.reduce((sum, at) => sum + weight(at), 0) / slots.length;
     const perSlot = (density * meter.groups.length * bars) / slots.length;

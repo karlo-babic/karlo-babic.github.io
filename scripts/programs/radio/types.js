@@ -12,6 +12,7 @@
  *   harmony  harmonic methods (harmony.js)
  *   part     parts joining the ensemble (parts/)
  *   focus    the part a section's listener follows (texture.js)
+ *   groove   the song's groove (texture.js)
  *   tempo    tempo moves (tempo.js) and inflections (timing.js)
  *   fx       insert effects (mix.js)
  *   ending   endings (cuts.js)

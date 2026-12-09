@@ -1,20 +1,52 @@
 /**
- * Drum kit. A groove is generated from the meter's accent map, so it works in
- * any meter: the feel decides where kicks and snares go, the hat mode decides
- * the subdivision. Both follow the section's layer: half time and quarter
- * hats when slow, sixteenths when fast. Each material gets its own groove
- * (plus an alternate bar, and a busier version for its returns), with fills
- * at phrase ends, crashes on arrivals and snare rolls in builds.
+ * Drum kit. Its bar is built from the meter (accents, backbeats) and the
+ * song's groove (texture.js), so it works in any meter and meets the other
+ * parts: the feel decides where snares go and which of the groove's hits the
+ * kick plays, the hat mode decides the subdivision. Both follow the
+ * section's layer: half time and quarter hats when slow, sixteenths when
+ * fast. Each material gets its own bar (plus an alternate one, and a busier
+ * version for its returns), with fills at phrase ends, crashes on arrivals
+ * and snare rolls in builds.
  */
 import { euclid } from '../meter.js';
 
 /** Where kicks and snares go. */
+/**
+ * Feels: snares({ meter, r }) -> the snare's steps; kicks({ meter, r, hits,
+ * extra }) -> the kick's steps, from the groove's hits (extra(n): n more
+ * kicks off the groove). The kick never falls on a snare.
+ */
 const FEELS = {
-    backbeat: { weight: 1.2, layers: ['mid', 'fast'] },
-    four:     { weight: ({ meter, style }) => (meter.compound || meter.odd ? 0.2 : 0.5 + style.energy), layers: ['mid', 'fast'] },
-    half:     { weight: 1, layers: ['slow'] },
-    broken:   { weight: ({ style }) => 0.3 + style.complexity, layers: ['mid', 'fast'] },
-    sparse:   { weight: ({ style }) => 1.1 - style.energy, layers: ['slow', 'mid'] },
+    /** Snare on the backbeats, kick on the groove. */
+    backbeat: {
+        weight: 1.2, layers: ['mid', 'fast'],
+        snares: ({ meter }) => meter.backbeats,
+        kicks: ({ hits }) => hits,
+    },
+    /** Kick on every pulse. */
+    four: {
+        weight: ({ meter, style }) => (meter.compound || meter.odd ? 0.2 : 0.5 + style.energy), layers: ['mid', 'fast'],
+        snares: ({ meter }) => meter.backbeats,
+        kicks: ({ meter }) => meter.starts,
+    },
+    /** Snare halfway through the bar, kick on the groove's first half. */
+    half: {
+        weight: 1, layers: ['slow'],
+        snares: ({ meter }) => [meter.halfBar],
+        kicks: ({ meter, hits }) => hits.filter(p => p < meter.halfBar),
+    },
+    /** Backbeats, the groove and a few kicks more, off it. */
+    broken: {
+        weight: ({ style }) => 0.3 + style.complexity, layers: ['mid', 'fast'],
+        snares: ({ meter }) => meter.backbeats,
+        kicks: ({ r, hits, extra }) => [...hits, ...extra(r.int(1, 3))],
+    },
+    /** The downbeat, maybe one more of the groove, and at most one snare. */
+    sparse: {
+        weight: ({ style }) => 1.1 - style.energy, layers: ['slow', 'mid'],
+        snares: ({ meter, r }) => (r.chance(0.5) ? [meter.backbeats[meter.backbeats.length - 1] ?? meter.halfBar] : []),
+        kicks: ({ r, hits }) => [0, ...(hits.length > 1 && r.chance(0.5) ? [r.pick(hits.slice(1))] : [])],
+    },
 };
 
 /** The hats' subdivision: whether a step of a pulse group gets a hat (o: the step's offset in its group, g: the group's length), or a euclidean spread. */
@@ -42,7 +74,7 @@ export default {
 
     compose(ctx) {
         const { rng, meter, song, style, fine } = ctx;
-        const { steps, starts, accent, backbeats, halfBar } = meter;
+        const { steps, starts, accent } = meter;
 
         const snareVoice = rng.weighted([['snare', 1], ['clap', 0.5], ['rim', 0.1 + 0.6 * (1 - style.energy)]]);
         const ghosts = style.complexity * 0.25;
@@ -55,19 +87,13 @@ export default {
             const feel = ctx.choose(FEELS, layer);
             const hats = ctx.choose(HATS, layer);
             const kick = empty(), snare = empty(), hat = empty(), open = empty();
-            const backs = feel === 'half' ? [halfBar] : feel === 'sparse' ? (r.chance(0.5) ? [backbeats[backbeats.length - 1] ?? halfBar] : []) : backbeats;
-            backs.forEach(p => { snare[p] = 1; });
-
+            FEELS[feel].snares({ meter, r }).forEach(p => { snare[p] = 1; });
+            const extra = n => {
+                const free = [...Array(steps).keys()].filter(p => p > 0 && !snare[p] && !song.groove.hits.includes(p) && (fine || p % 2 === 0));
+                return r.shuffle(free).slice(0, n);
+            };
             kick[0] = 1;
-            if (feel === 'four') starts.forEach(p => { kick[p] = 1; });
-            if (feel === 'backbeat') meter.strong.forEach(i => { kick[starts[i]] = 1; });
-            const extra = feel === 'broken' ? r.int(2, 4) : feel === 'sparse' ? r.int(0, 1) : r.int(0, Math.round(style.complexity * 2));
-            const free = [...Array(steps).keys()].filter(p => p > 0 && !snare[p] && !kick[p] && (fine || p % 2 === 0));
-            for (let k = 0; k < extra && free.length; k++) {
-                const p = r.weighted(free.map(q => [q, accent[q] >= 0.4 ? 1 : 0.5]));
-                kick[p] = 1;
-                free.splice(free.indexOf(p), 1);
-            }
+            FEELS[feel].kicks({ meter, r, hits: song.groove.hits, extra }).forEach(p => { if (!snare[p]) kick[p] = 1; });
 
             const eu = layer === 'fast'
                 ? euclid(steps, r.int(Math.ceil(steps / 2), Math.ceil(steps * 0.8)), r.int(0, steps - 1))
@@ -129,8 +155,6 @@ export default {
         for (const { section, level, layer } of ctx.activeSections()) {
             const { A, B } = grooveFor(section, layer);
             labels.add(A.label);
-            ctx.shared.kick ??= {};
-            ctx.shared.kick[section.material] ??= A.kick;
             const r = rng.fork('section', section.index);
             for (const { b, bar0 } of ctx.bars(section)) {
                 const lvl = section.ramp ? level * (0.45 + 0.55 * (b / Math.max(1, section.bars - 1))) : level;

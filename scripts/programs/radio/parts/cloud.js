@@ -44,6 +44,6 @@ export default {
                 events.push({ at, len: (length * r.float(0.5, 1.5)) / song.stepDurAt(at), midi, vel: r.float(0.3, 1) * ctx.loudness(level) });
             }
         }
-        return { events, sound, label: `${[...rates].join('/')}/pulse` };
+        return { events, sound, label: rates.size ? `${[...rates].join('/')}/pulse` : '' };
     },
 };

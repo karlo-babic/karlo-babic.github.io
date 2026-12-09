@@ -1,7 +1,7 @@
 /**
  * Bass. One of several bass idioms, each a rule for which chord-relative note
  * goes on which beat: held roots, pulsing quarters or eighths, octave jumps,
- * walking lines, kick-locked riffs, broken chords, dub off-beats, acid
+ * walking lines, riffs on the groove, broken chords, dub off-beats, acid
  * sixteenths. Each idiom plays in some layers (texture.js); the bass keeps
  * one where it can.
  *
@@ -51,8 +51,8 @@ const IDIOMS = {
     riff: {
         weight: 0.8,
         layers: ['mid'],
-        bar({ ctx, section, play }) {
-            for (const n of ctx.memo('riff', section.material, r => makeRiff(r, ctx, section.material))) play(n.at, n.len, n.tone);
+        bar({ ctx, section, relation, play }) {
+            for (const n of ctx.memo('riff', `${section.material}.${relation}`, r => makeRiff(r, ctx, relation))) play(n.at, n.len, n.tone);
         },
     },
     broken: {
@@ -85,17 +85,12 @@ const IDIOMS = {
     },
 };
 
-/** A one-bar riff for a material: its own rhythm, often locked to the kick, and a tone for every note. */
-function makeRiff(r, ctx, material) {
+/** A one-bar riff: a rhythm in its relation to the groove, and a tone for every note. */
+function makeRiff(r, ctx, relation) {
     const { meter, fine } = ctx;
-    const notes = makeRhythm(r, meter, 1, { density: r.float(1, 2.2), syncopation: r.float(0.3, 0.8), grid: fine ? 1 : 2, legato: r.float(0.5, 0.95) });
-    const kick = ctx.shared.kick?.[material];
-    if (kick && r.chance(0.6)) {
-        const ats = new Set(notes.map(n => n.at));
-        kick.forEach((k, p) => { if (k && !ats.has(p)) notes.push({ at: p, len: 2 }); });
-        notes.sort((a, b) => a.at - b.at);
-        notes.forEach((n, i) => { n.len = Math.max(1, Math.min(n.len, (notes[i + 1]?.at ?? meter.steps) - n.at)); });
-    }
+    const notes = makeRhythm(r, meter, 1, {
+        density: r.float(1, 2.2), syncopation: r.float(0.3, 0.8), grid: fine ? 1 : 2, legato: r.float(0.5, 0.95), lean: ctx.lean(relation),
+    });
     notes.forEach((n, i) => { n.tone = i === 0 ? 'root' : r.weighted([['root', 3], ['octave', 1], ['fifth', 1], ['tone', 0.6], ['step', 0.5]]); });
     return notes;
 }
@@ -113,6 +108,7 @@ export default {
     dynamics: [0.75, 1],
     leads: 0.3,
     layers: { slow: 1, mid: 1, fast: 0.4 },
+    relations: { lock: 1, answer: 0.2, apart: 0.4 },
 
     compose(ctx) {
         const { rng, meter } = ctx;
@@ -129,7 +125,7 @@ export default {
 
         const events = [];
         let prev = null;
-        for (const { section, level, layer } of ctx.activeSections()) {
+        for (const { section, level, layer, relation } of ctx.activeSections()) {
             const name = ctx.choose(IDIOMS, layer);
             used.add(name);
             const r = rng.fork('section', section.material);
@@ -164,7 +160,7 @@ export default {
                     prev = { at, midi };
                 };
                 const beforeChange = pos => { const c = nextChange(bar0 + pos); return c !== null && c <= bar0 + pos + meter.pulse; };
-                IDIOMS[name].bar({ ctx, section, layer, b, bar0, r, vel, play, beforeChange });
+                IDIOMS[name].bar({ ctx, section, layer, relation, b, bar0, r, vel, play, beforeChange });
             }
         }
         const names = [...used];

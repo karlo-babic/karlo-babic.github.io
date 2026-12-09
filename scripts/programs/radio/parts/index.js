@@ -5,25 +5,26 @@
  *   role:          rhythm | foundation | harmony | melody | color
  *   likely:        (style, has) -> how likely the part joins a song; has(name): whether that part joined already
  *   sends:         [reverb, delay] send levels
- *   register:      [lo, hi] MIDI range (pitched parts)
+ *   register:      [lo, hi] MIDI range (pitched parts), moved up or down to make room (placeRegisters)
  *   dynamics:      [quiet, loud] velocity scale from the quietest to the loudest section (ctx.loudness)
  *   leads:         how likely the part is a section's focus (texture.js)
- *   layers:        { slow, mid, fast }: how readily it plays in each rhythmic layer (texture.js);
- *                  ctx.activeSections() gives each section's layer, and the part plays it
+ *   layers:        { slow, mid, fast }: how readily it plays in each rhythmic layer (texture.js)
+ *   relations:     { lock, answer, apart }: how readily it locks to the groove, answers it, or keeps apart (texture.js; apart if absent)
+ *                  ctx.activeSections() gives each section's layer and relation, and the part plays them
  *   pan:           'center' or 'front'; otherwise parts alternate left and right
  *   lowEnd:        keeps its low frequencies (everything else is high-passed)
  *   calm, bias:    arrangement hints (plays in quiet sections; entry threshold shift)
  *   sitsOutBreaks: drops out of breakdowns
  *   echoes:        plays the theme in intros, breaks and outros that have no melody
- *   makesRoom:     moves down out of a melody's way
  * compose(ctx) returns { events, label?, sound? }: events in steps, { at, len, midi, vel, slide?, glide?, offset? }
  * (slide: the pitch to glide from, over glide seconds or the patch's; offset: seconds off the step)
  * or { at, drum, vel }; a label for the song summary; a sound kind replacing the default.
  * A part with several idioms keeps them in a table of { weight, layers?, ... } and picks one with
  * ctx.choose(table, layer) (so song types can lean on them, types.js).
- * Catalog order is composition order, so later parts can read earlier ones
- * through ctx.shared (bass locks to the kick, counter-melody follows the lead,
- * bells and counter-melody quote the lead's theme).
+ * Every part plays to the same texture plan (texture.js), so composition order does not matter
+ * except where one part follows another's notes: catalog order is composition order, and later
+ * parts read earlier ones through ctx.shared (counter-melody follows the lead, bells and
+ * counter-melody quote the lead's theme).
  * Adding an instrument means adding a file here and listing it in CATALOG.
  */
 import { clamp } from '../theory.js';
@@ -65,15 +66,33 @@ export function chooseEnsemble(rng, style) {
     return CATALOG.filter(def => chosen.has(def));
 }
 
-/** Melodies sit at a random height, and parts that make room for them step down. */
+/** How far (semitones) a part's register may move to make room: [down, up]. */
+const SHIFT = [-9, 6];
+
+/**
+ * Registers, so the parts sit in bands of their own. The first melody takes
+ * its range at a random height and the foundation keeps its own; every
+ * other pitched part then moves its range to where it overlaps the parts
+ * already placed least (a melody's range counting double), staying near its
+ * own range where it can. Returns [lo, hi] per definition, or null.
+ */
 export function placeRegisters(rng, defs) {
-    const melody = defs.some(d => d.role === 'melody');
-    const shift = rng.int(-4, 3);
-    return defs.map(def => {
-        if (!def.register) return null;
+    const placed = [];
+    const overlap = ([a, b], [c, d]) => Math.max(0, Math.min(b, d) - Math.max(a, c));
+    const cost = range => placed.reduce((sum, p) => sum + overlap(range, p.range) * (p.def.role === 'melody' ? 2 : 1), 0);
+    const order = [
+        ...defs.filter(d => d.role === 'melody').slice(0, 1),
+        ...defs.filter(d => d.role === 'foundation'),
+        ...defs.filter(d => d.role !== 'foundation'),
+    ];
+    for (const def of new Set(order)) {
+        if (!def.register) continue;
         const [lo, hi] = def.register;
-        if (def.role === 'melody') return [lo + shift, hi + shift];
-        if (def.makesRoom && melody) return [lo - 3, hi - 7];
-        return [lo, hi];
-    });
+        const shifts = !placed.length && def.role === 'melody' ? [rng.int(-4, 3)]
+            : def.role === 'foundation' ? [0]
+            : Array.from({ length: SHIFT[1] - SHIFT[0] + 1 }, (_, k) => SHIFT[0] + k);
+        const best = rng.weighted(shifts.map(k => [k, Math.exp(-(cost([lo + k, hi + k]) + 0.5 * Math.abs(k)) / 4)]));
+        placed.push({ def, range: [lo + best, hi + best] });
+    }
+    return defs.map(def => placed.find(p => p.def === def)?.range ?? null);
 }
