@@ -37,6 +37,9 @@ import { bias } from './types.js';
 
 export const LAYERS = ['slow', 'mid', 'fast'];
 
+/** The layer a rhythm of `density` notes per pulse moves in (the boundaries lie between 1, 2 and 4). */
+export const layerOf = density => (density < Math.SQRT2 ? 'slow' : density < 2 * Math.SQRT2 ? 'mid' : 'fast');
+
 /** How strongly each part already in a layer turns others away from it. */
 const CROWD = { slow: 0.15, mid: 0.6, fast: 1.2 };
 
