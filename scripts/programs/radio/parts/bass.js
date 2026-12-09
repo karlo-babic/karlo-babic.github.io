@@ -1,17 +1,18 @@
 /**
- * Bass. One of several bass idioms, each a rule for which chord-relative note
- * goes on which beat: held roots, pulsing quarters or eighths, octave jumps,
- * walking lines, riffs on the groove, broken chords, dub off-beats, acid
- * sixteenths. Each idiom plays in some layers (texture.js); the bass keeps
+ * Bass. One of several bass idioms: held roots, pulsing quarters or eighths,
+ * octave jumps, melodic lines (walking at a note a pulse), riffs on the
+ * groove, broken chords, dub off-beats, acid sixteenths. Each idiom plays in some layers (texture.js); the bass keeps
  * one where it can.
  *
- * An idiom writes one bar at a time through play(pos, len, tone), where tone
- * names a note relative to the chord sounding at that step: root, octave,
- * fifth, tone (another chord tone), step (a neighbouring scale note) or
- * approach (a note leading into the next chord's root).
+ * Most idioms write one bar at a time through play(pos, len, tone), where
+ * tone names a note relative to the chord sounding at that step: root,
+ * octave, fifth, tone (another chord tone), step (a neighbouring scale note)
+ * or approach (a note leading into the next chord's root). A line writes the
+ * whole section at once, as a melody through the chords' bass notes.
  */
 import { mod, placeAbove, snap, scaleStep } from '../theory.js';
 import { makeRhythm } from '../meter.js';
+import { deriveThrough, renderLine, degrees } from '../lines.js';
 
 const IDIOMS = {
     sustain: {
@@ -38,14 +39,18 @@ const IDIOMS = {
             for (let p = 0; p < meter.steps; p += 2) play(p, 1, (p / 2) % 2 ? 'octave' : 'root');
         },
     },
-    walking: {
+    /** A line through the chords' bass notes (lines.js): a walk at a note a pulse, a melodic bass when faster. */
+    line: {
         weight: ({ style }) => 0.2 + style.swing + style.complexity * 0.4,
-        layers: ['slow'],
-        bar({ ctx: { meter }, r, play, beforeChange }) {
-            meter.starts.forEach((p, i) => {
-                const tone = i === 0 ? 'root' : beforeChange(p) ? 'approach' : r.pick(['tone', 'fifth', 'step', 'octave']);
-                play(p, meter.groups[i], tone);
-            });
+        layers: ['slow', 'mid'],
+        section({ ctx, section, layer, vel }) {
+            const [low] = ctx.register;
+            const lo = low + 3, hi = low + 22;
+            const points = through(ctx, section, lo, hi);
+            const line = ctx.memo('line', `${layer}.${points.map(p => `${p.at}:${p.deg}`).join(' ')}`, r => deriveThrough(r, ctx, section, points, {
+                lo, hi, density: layer === 'slow' ? 0.85 : 1.6, legato: r.float(0.75, 0.95), echo: 0.5, lean: null,
+            }));
+            return renderLine(ctx, section, line, { lo, hi, vel });
         },
     },
     riff: {
@@ -84,6 +89,32 @@ const IDIOMS = {
         },
     },
 };
+
+/**
+ * The bass notes a line goes through: each chord's (on the nearest even step,
+ * so pushed chords keep the line on its grid), each in the octave nearest
+ * the one before, and the next section's at the end.
+ */
+function through(ctx, section, lo, hi) {
+    const space = degrees(ctx, section, lo, hi);
+    const size = ctx.song.key.scale.pcs.length;
+    const len = section.end - section.start;
+    const degreeOf = pc => space.degreeOf(pc) ?? space.degreeOf(mod(pc - 1, 12)) ?? space.degreeOf(mod(pc + 1, 12)) ?? 0;
+    const marks = ctx.regionsIn(section.start, section.end).map(reg => ({ at: 2 * Math.round((reg.at - section.start) / 2), pc: reg.chord.bass }));
+    marks.push({ at: len, pc: ctx.chordAt(section.end).bass });
+    const points = [];
+    let prev = Math.round((space.lo + space.hi) / 3);
+    for (const { at, pc } of marks) {
+        if (points.length && at <= points[points.length - 1].at) continue;
+        const base = degreeOf(pc);
+        const options = [-2, -1, 0, 1, 2].map(k => base + k * size).filter(deg => deg >= space.lo && deg <= space.hi);
+        const deg = options.reduce((a, b) => (Math.abs(b - prev) < Math.abs(a - prev) ? b : a), options[0] ?? base);
+        points.push({ at, deg });
+        prev = deg;
+    }
+    if (points[0].at > 0) points[0].at = 0;
+    return points;
+}
 
 /** A one-bar riff: a rhythm in its relation to the groove, and a tone for every note. */
 function makeRiff(r, ctx, relation) {
@@ -130,6 +161,11 @@ export default {
             used.add(name);
             const r = rng.fork('section', section.material);
             const vel = ctx.loudness(level);
+            if (IDIOMS[name].section) {
+                events.push(...IDIOMS[name].section({ ctx, section, layer, vel }));
+                prev = events[events.length - 1] ?? prev;
+                continue;
+            }
             const end = section.end;
             /** The next chord change within two bars of `at` (and in this section), or null. */
             const nextChange = at => {

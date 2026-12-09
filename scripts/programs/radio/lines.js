@@ -335,6 +335,23 @@ export function deriveFigure(rng, ctx, section, len, opts) {
     };
 }
 
+/**
+ * A line through given notes, as a bass walks through the chords' roots:
+ * from each point to the next a span of the grammar, so it moves towards
+ * the next one along the meter. points: [{ at (from the section's start),
+ * deg }], the first at 0 and the last at the section's end (where the line
+ * goes next; not played). opts as derivation's.
+ */
+export function deriveThrough(rng, ctx, section, points, opts) {
+    const { d, env } = derivation(rng, ctx, section, opts);
+    return {
+        notes: bestOf(d, env, section.end - section.start, opts.density, t => points.slice(0, -1).flatMap((p, i) => {
+            const next = points[i + 1];
+            return t.expand('span', { at: p.at, len: next.at - p.at, head: p.deg, next: next.deg, first: true });
+        })),
+    };
+}
+
 /** A copy of a part's memory, for another part to recall its figures (so the two imitate each other) without adding to it. */
 export const recalling = memory => new Map([...(memory ?? [])].map(([key, list]) => [key, list.slice()]));
 

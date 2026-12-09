@@ -3,7 +3,7 @@
  *
  * Every weighted choice has a name, 'kind.name': a grammar's alternative
  * ('span.echo', 'approach.fifth'), a part joining ('part.drums'), an idiom
- * ('bass.walking'), a tempo move, an effect, an ending... A song's dialect
+ * ('bass.line'), a tempo move, an effect, an ending... A song's dialect
  * is a factor for every such name, so the song speaks its own variant of
  * the shared rules: consistent with itself (one set of factors, applied
  * everywhere) and unlike other songs. The factors are computed from the
