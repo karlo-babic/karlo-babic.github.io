@@ -6,7 +6,10 @@
  * The grammar prolongs a chord over a stretch of time, leading to the chord
  * that comes after the stretch:
  *
- *   cycle     a material's progression, prolonging the tonic back to itself
+ *   home      the chord a material's progression starts from and returns
+ *             to: the tonic, or for later material (to set it apart) the
+ *             subdominant, the relative, or another chord of the key;
+ *   cycle     a material's progression, prolonging its home back to itself
  *             (it loops): as a whole, over a pedal bass, on one chord
  *             throughout, or as a twelve-bar blues;
  *   prolong   a chord over a span: held, or kept for the first part while
@@ -178,23 +181,72 @@ const CUTS = {
 /** The twelve-bar blues, as root offsets from the tonic per bar (two common forms). */
 const BLUES = [[0, 0, 0, 0, 5, 5, 0, 0, 7, 5, 0, 7], [0, 5, 0, 0, 5, 5, 0, 0, 7, 5, 0, 7]];
 
+/** How far the voices move from chord `a` to chord `b`: each tone to the nearest of the other's, in semitones, on average. */
+function motion(a, b) {
+    const near = (pcs, others) => pcs.reduce((sum, p) => sum + Math.min(...others.map(q => pcDistance(p, q))), 0);
+    return (near(a.pcs, b.pcs) + near(b.pcs, a.pcs)) / (a.pcs.length + b.pcs.length);
+}
+
+/**
+ * Higher for progressions that lead well, around the loop: voices that move
+ * by step or not at all (each average move past a tone and a half counts
+ * against it), and no more chromatic chords than the style's complexity
+ * allows. Simpler progressions are not preferred: a held chord costs
+ * nothing, but neither does a smooth move.
+ */
+function critic(prog, env) {
+    const chords = prog.map(p => p.chord);
+    const rough = chords.reduce((sum, c, i) => sum + Math.max(0, motion(c, chords[(i + 1) % chords.length]) - 1.5), 0);
+    const coloured = chords.filter(c => c.colour).length;
+    const heard = env.heard.has(signature(prog)) ? 3 : 0;
+    return -rough - 1.5 * Math.max(0, coloured - (0.5 + 2 * env.style.complexity)) - heard;
+}
+
+/** A progression with consecutive equal chords merged. */
+function merged(prog) {
+    const out = [];
+    for (const p of prog) {
+        const last = out[out.length - 1];
+        if (last && samePcs(last.chord, p.chord) && last.chord.colour === p.chord.colour) last.bars += p.bars;
+        else out.push({ ...p });
+    }
+    return out;
+}
+
+/** A progression as text, to tell whether two are the same. */
+const signature = prog => merged(prog).map(p => `${p.chord.bass}:${p.chord.pcs.slice().sort((x, y) => x - y)}/${p.bars}`).join(' ');
+
+/** The home chord prolonged back to itself, moving at least once: the best of a few, by the critic. */
+const homeCycle = (a, d) => d.best(5, t => t.expand('prolong', { x: a.home, len: a.len, next: a.home, moves: true }), prog => critic(prog, d.env));
+
+/** Chords of the key other than the tonic a later material may start from, as seven-note degrees, with their weights. */
+const DEPARTURES = { subdominant: [3, 0.8], relative: [5, 0.6], supertonic: [1, 0.3], dominant: [4, 0.3], mediant: [2, 0.2] };
+
 const HARMONY = {
+    /** Where a material's cycle starts and returns: the tonic or, to set later material apart, another chord of the key. */
+    home: {
+        tonic: { weight: 1, expand: (a, d) => d.env.tonic },
+        ...Object.fromEntries(Object.entries(DEPARTURES).map(([name, [by, weight]]) => [name, {
+            weight: (a, d) => (d.env.contrast && !d.env.blues ? weight * (consonance(on(d.env, fromSeven(d.env.key, by)).chord) >= 0.7 ? 1 : 0.1) : 0),
+            expand: (a, d) => on(d.env, fromSeven(d.env.key, by)),
+        }])),
+    },
+
     cycle: {
         /** The tonic prolonged back to itself, moving at least once (one chord throughout is static). */
         whole: {
             weight: (a, d) => (d.env.blues || a.len < 2 * d.env.unit ? 0 : 3),
-            expand: (a, d) => d.expand('prolong', { x: d.env.tonic, len: a.len, next: d.env.tonic, moves: true }),
+            expand: homeCycle,
         },
         /** The same over the tonic in the bass throughout. */
         pedal: {
             weight: (a, d) => (d.env.blues || a.len < 2 * d.env.unit ? 0 : 0.4 + 0.5 * (1 - d.env.style.complexity)),
-            expand: (a, d) => d.expand('prolong', { x: d.env.tonic, len: a.len, next: d.env.tonic, moves: true })
-                .map(p => ({ ...p, chord: { ...p.chord, bass: d.env.key.root } })),
+            expand: (a, d) => homeCycle(a, d).map(p => ({ ...p, chord: { ...p.chord, bass: d.env.key.root } })),
         },
         /** One chord throughout: music over a drone. */
         static: {
             weight: (a, d) => (d.env.blues ? 0 : 0.2 * d.env.style.repetition),
-            expand: (a, d) => [{ chord: d.env.tonic.chord, bars: a.len }],
+            expand: a => [{ chord: a.home.chord, bars: a.len }],
         },
         /** Twelve bars of dominant sevenths on I, IV and V. */
         blues: {
@@ -266,20 +318,20 @@ export function planHarmony(rng, style, meter, key) {
     return { blues, cycle, barsPerChord, size, step, units };
 }
 
-/** A material's progression: [{ chord, bars }] filling the cycle, consecutive equal chords merged; and the derivation's tally. */
-function progression(rng, song) {
+/**
+ * A material's progression: [{ chord, bars }] filling the cycle, consecutive
+ * equal chords merged; and the derivation's tally. contrast: the material
+ * follows others, and may start away from the tonic. heard: the signatures
+ * of the progressions before it, which it avoids.
+ */
+function progression(rng, song, { contrast, heard }) {
     const { key, style, plan } = song;
     const opts = { size: plan.size, step: plan.step };
-    const env = { key, style, opts, blues: plan.blues, rhythm: plan.barsPerChord, unit: plan.barsPerChord < 1 ? 0.5 : 1 };
+    const env = { key, style, opts, contrast, heard, blues: plan.blues, rhythm: plan.barsPerChord, unit: plan.barsPerChord < 1 ? 0.5 : 1 };
     env.tonic = on(env, 0);
     const tally = new Map();
     const d = derive(HARMONY, { rng, lean: song.style.lean, env, tally });
-    const out = [];
-    for (const p of d.expand('cycle', { len: plan.cycle })) {
-        const last = out[out.length - 1];
-        if (last && samePcs(last.chord, p.chord) && last.chord.colour === p.chord.colour) last.bars += p.bars;
-        else out.push({ ...p });
-    }
+    const out = merged(d.expand('cycle', { len: plan.cycle, home: d.expand('home') }));
     return { prog: out, tally };
 }
 
@@ -311,9 +363,11 @@ export function buildTimeline(rng, song) {
     const progs = {};
     const shift = {};
     const tally = new Map();
+    const heard = new Set();
     materials.forEach((m, i) => {
         const r = rng.fork('material', m);
-        const { prog, tally: t } = progression(r, song);
+        const { prog, tally: t } = progression(r, song, { contrast: i > 0, heard });
+        heard.add(signature(prog));
         const kind = ['whole', 'pedal', 'static', 'blues'].find(k => t.get(`cycle.${k}`));
         if (i === 0) plan.shape = kind;
         for (const [k, n] of t) tally.set(k, (tally.get(k) ?? 0) + n);
