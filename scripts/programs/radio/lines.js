@@ -390,9 +390,13 @@ function critic(notes, env, wanted) {
  * dissonance moves to a chord tone: a note on a strong beat that is not one,
  * or a note held a pulse or longer that rubs a semitone against one. Short
  * passing and neighbour notes stay, as they are what makes a line move.
+ * Dynamics follow the line as players phrase it: strong beats and long
+ * notes weigh more, and the line swells as it rises and eases as it falls.
  */
 export function renderLine(ctx, section, line, { lo, hi, vel }) {
-    const { pitch } = degrees(ctx, section, lo, hi);
+    const space = degrees(ctx, section, lo, hi);
+    const { pitch } = space;
+    const middle = (space.lo + space.hi) / 2, reach = Math.max(1, (space.hi - space.lo) / 2);
     const { meter } = ctx;
     const out = [];
     for (const n of line.notes) {
@@ -403,7 +407,8 @@ export function renderLine(ctx, section, line, { lo, hi, vel }) {
         let midi = pitch(n.deg);
         if (!chord.scale.includes(mod(midi, 12))) midi = snap(midi, chord.scale);
         if ((strong && !chord.pcs.includes(mod(midi, 12))) || (n.len >= meter.pulse && clashes(midi, chord))) midi = snap(midi, chord.pcs);
-        out.push({ at, len: Math.min(n.len, section.end - at), midi, vel: vel * (strong ? 1 : 0.82) });
+        const weight = (strong ? 1 : 0.82) * (n.len >= meter.pulse ? 1.05 : 1) * (1 + 0.12 * (n.deg - middle) / reach);
+        out.push({ at, len: Math.min(n.len, section.end - at), midi, vel: vel * weight });
     }
     return out;
 }
