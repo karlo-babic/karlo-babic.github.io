@@ -8,11 +8,10 @@
  */
 import { scaleStep } from './theory.js';
 import { chordAt } from './harmony.js';
-import { bias } from './types.js';
 
 /**
- * The kinds: how likely a song is to use each (times the song type's
- * factor, types.js 'ornament'), and apply(note, o) -> the events replacing
+ * The kinds: how likely a song is to use each (times the song's lean,
+ * style.lean 'ornament'), and apply(note, o) -> the events replacing
  * the note, or null where it does not fit. o: { quick (one ornament note, in
  * steps), before (free time before the note, in steps), near(dir) (the
  * neighbouring scale note above or below), rng, stepDur }.
@@ -20,12 +19,12 @@ import { bias } from './types.js';
 const ORNAMENTS = {
     /** A quick neighbour note just before the beat. */
     grace: {
-        weight: s => 0.2 + 0.4 * s.feel,
+        likely: s => 0.2 + 0.4 * s.feel,
         apply: (n, o) => (o.before < 2 * o.quick ? null : [early(n, o.near(o.rng.pick([-1, 1])), 1, o), n]),
     },
     /** The note, its neighbour, and the note again, at the start of the note. */
     mordent: {
-        weight: s => 0.1 + 0.3 * s.complexity,
+        likely: s => 0.1 + 0.3 * s.complexity,
         apply: (n, o) => {
             if (n.len < 4 * o.quick) return null;
             return [
@@ -37,12 +36,12 @@ const ORNAMENTS = {
     },
     /** The neighbours above and below wound around the note, before the beat. */
     turn: {
-        weight: s => 0.15 * s.complexity,
+        likely: s => 0.15 * s.complexity,
         apply: (n, o) => (o.before < 4 * o.quick ? null : [early(n, o.near(1), 3, o), early(n, n.midi, 2, o), early(n, o.near(-1), 1, o), n]),
     },
     /** The note and the one above alternating quickly for most of its length. */
     trill: {
-        weight: s => 0.1 + 0.2 * s.complexity,
+        likely: s => 0.1 + 0.2 * s.complexity,
         apply: (n, o) => {
             const step = 1.5 * o.quick;
             if (n.len < 8 * step) return null;
@@ -54,12 +53,12 @@ const ORNAMENTS = {
     },
     /** Sliding up into the note from the one below. */
     scoop: {
-        weight: s => 0.1 + 0.3 * s.feel,
+        likely: s => 0.1 + 0.3 * s.feel,
         apply: (n, o) => [{ ...n, slide: o.near(-1), glide: o.rng.float(0.05, 0.15) }],
     },
     /** The note struck again and again through its length, as on a mandolin or koto. */
     tremolo: {
-        weight: 0.15,
+        likely: 0.15,
         apply: (n, o) => {
             const step = 2 * o.quick;
             if (n.len < 6 * step) return null;
@@ -73,12 +72,7 @@ const early = (n, midi, k, o) => ({ ...n, midi, len: o.quick, offset: (n.offset 
 
 /** Ornaments the melody parts in place; returns the kinds played. */
 export function ornament(rng, song) {
-    const factors = bias(song.style, 'ornament');
-    const used = Object.keys(ORNAMENTS)
-        .filter(name => {
-            const { weight } = ORNAMENTS[name];
-            return rng.fork('use', name).chance(Math.min(1, (typeof weight === 'function' ? weight(song.style) : weight) * (factors[name] ?? 1)));
-        })
+    const used = rng.uses(ORNAMENTS, song.style, name => song.style.lean('ornament', name))
         .map(name => ({ name, rate: rng.fork('rate', name).float(0.05, 0.3) }));
     if (!used.length) return [];
     const quick = rng.float(0.035, 0.07); // seconds

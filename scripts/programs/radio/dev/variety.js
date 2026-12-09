@@ -24,7 +24,7 @@ const ASPECTS = {
     form,
     meter: s => s.meter.name,
     scale: s => s.key.scale.name,
-    harmony: s => s.plan.method,
+    harmony: s => `${s.plan.method} ${s.plan.motions.join('+')}`,
     world: s => s.palette.map(([w]) => w).join('+'),
     kit: s => s.kit.family,
     ensemble: s => s.parts.map(p => p.name).join(' '),

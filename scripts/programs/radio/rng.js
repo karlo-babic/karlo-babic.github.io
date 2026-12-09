@@ -64,14 +64,27 @@ export class Rng {
     }
 
     /**
-     * Pick a key of `table`, whose entries are { weight, ... }: the weight is a
-     * number or a function of `arg`, times the key's factor in `bias` if any.
-     * Tables of idioms use this, so each idiom keeps its weight next to its
+     * One key of `table`, whose entries are { weight, ... }: the weight is a
+     * number or a function of `arg`, times lean(name) (the song's lean on
+     * that choice, style.lean). So each option keeps its weight next to its
      * definition.
      */
-    choose(table, arg, bias = {}) {
-        const weight = (name, w) => (typeof w === 'function' ? w(arg) : w) * (bias[name] ?? 1);
+    choose(table, arg, lean = () => 1) {
+        const weight = (name, w) => (typeof w === 'function' ? w(arg) : w) * lean(name);
         return this.weighted(Object.entries(table).map(([name, entry]) => [name, weight(name, entry.weight)]));
+    }
+
+    /**
+     * The keys of `table` taken, each on its own: entries are { likely, ... },
+     * the chance a number or a function of `arg`, times lean(name), at most
+     * certain. For choices of several things at once (effects, ornaments,
+     * tempo moves). Each key decides from its own stream.
+     */
+    uses(table, arg, lean = () => 1) {
+        return Object.keys(table).filter(name => {
+            const { likely } = table[name];
+            return this.fork('use', name).chance(Math.min(1, (typeof likely === 'function' ? likely(arg) : likely) * lean(name)));
+        });
     }
 
     shuffle(list) {

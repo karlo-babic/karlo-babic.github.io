@@ -57,7 +57,7 @@ export const WORLDS = {
 export function pickPalette(rng, style) {
     const palette = [[style.world, 1]];
     if (rng.chance(0.5)) {
-        const other = rng.pick(Object.keys(WORLDS).filter(w => w !== style.world));
+        const other = rng.weighted(Object.keys(WORLDS).filter(w => w !== style.world).map(w => [w, style.lean('world', w)]));
         palette.push([other, rng.float(0.15, 0.6)]);
     }
     return palette;

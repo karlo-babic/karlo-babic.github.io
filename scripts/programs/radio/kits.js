@@ -136,10 +136,11 @@ const VOICES = {
 /**
  * The drums of one song: { family, voices: { name: layers }, tone (a lowpass
  * on the whole kit, Hz), ring (the longest a drum sounds, s) }. The family
- * comes from a world of the palette; dark songs dull the kit.
+ * comes from a world of the palette (as the song leans on each, style.lean
+ * 'kit'); dark songs dull the kit.
  */
 export function makeKit(rng, { palette, style }) {
-    const family = rng.pick(WORLDS[worldFor(rng, palette, 'kits')].kits);
+    const family = rng.weighted(WORLDS[worldFor(rng, palette, 'kits')].kits.map(k => [k, style.lean('kit', k)]));
     const own = { ...COMMON(rng.fork('common')), ...KITS[family](rng.fork(family)) };
     const borrowed = new Set();
     const character = Object.fromEntries(Object.entries(own).map(([group, settings]) => {

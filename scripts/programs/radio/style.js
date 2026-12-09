@@ -1,8 +1,10 @@
 /**
- * A song's style: its type (types.js), its main sound world (worlds.js),
- * and a point in a continuous space, not a genre label. Every axis is
- * uniform over the range the type allows, so no region of it is favoured;
- * later choices lean on these values so the result is coherent.
+ * A song's style: its type (types.js), its main sound world (worlds.js), a
+ * point in a continuous space, not a genre label, and its lean on every
+ * named choice (style.lean(kind, name): the dialect, dialect.js, times the
+ * type's seed). Every axis is uniform over the range the type allows, so no
+ * region of it is favoured; later choices lean on these values so the
+ * result is coherent.
  *
  * Within every block of BLOCK consecutive songs, each axis visits each of
  * BLOCK equal strata exactly once (a Latin hypercube), so any stretch of
@@ -11,8 +13,9 @@
  */
 import { Rng, hash } from './rng.js';
 import { mod } from './theory.js';
-import { TYPES, bias } from './types.js';
+import { TYPES } from './types.js';
 import { WORLDS } from './worlds.js';
+import { dialect } from './dialect.js';
 
 const BLOCK = 8; // songs
 
@@ -37,11 +40,14 @@ export function sampleStyle(id) {
         const [lo, hi] = ranges[name] ?? [0, 1];
         return lo + (hi - lo) * u(name);
     };
-    const worlds = bias({ type }, 'world');
+    const own = dialect(id);
+    const seed = TYPES[type].lean ?? {};
+    const lean = (kind, name) => own(kind, name) * (seed[kind]?.[name] ?? 1);
     const swing = axis('swing');
     return {
         type,
-        world: at(u('world'), Object.keys(WORLDS).map(w => [w, worlds[w] ?? 1])),
+        lean,
+        world: at(u('world'), Object.keys(WORLDS).map(w => [w, lean('world', w)])),
         energy: axis('energy'),         // calm .. driving
         complexity: axis('complexity'), // plain .. intricate (harmony, syncopation)
         mood: 2 * axis('mood') - 1,     // dark .. bright (scale choice)

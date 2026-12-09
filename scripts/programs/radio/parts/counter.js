@@ -2,11 +2,12 @@
  * Second voice. With a lead it either harmonises it (a third or sixth below),
  * answers it in its rests, imitates it a little later (a canon), or moves
  * slowly through chord tones (guide tones).
- * Without a lead it becomes a gentle secondary melody. Its answers vary the
- * song's theme, so the two voices imitate each other.
+ * Without a lead it becomes a gentle secondary melody. Its answers are lines
+ * (lines.js) derived from the lead's memory, so they recall the lead's
+ * figures: the two voices imitate each other.
  */
 import { scaleStep, snap, fold, mod } from '../theory.js';
-import { makeMotif, vary, realize } from '../melody.js';
+import { deriveLine, renderLine } from '../lines.js';
 
 /**
  * Idioms: each writes the counter-melody for one section, write({ ctx, section,
@@ -56,27 +57,23 @@ const IDIOMS = {
         },
     },
 
-    /** Variations of the theme (or, with no lead, short motifs of its own every other bar) where the lead is silent. */
+    /**
+     * A line of its own, recalling the lead's figures (a copy of its memory,
+     * so echoes, sequences and rhymes of them come likelier than new ones),
+     * heard where the lead is silent. With no lead, simply a second line.
+     */
     answer: {
         weight: 1,
         layers: ['mid'],
         write({ ctx, section, level, lead, lo, hi }) {
-            const { meter, style } = ctx;
-            const { theme } = ctx.shared;
             const busy = new Set();
             for (const n of lead) for (let t = Math.floor(n.at); t < n.at + n.len; t++) busy.add(t);
             const free = n => { for (let t = Math.floor(n.at); t < n.at + Math.max(1, n.len); t++) if (busy.has(t)) return false; return true; };
-            const motif = ctx.memo('motif', section.material, r => (theme
-                ? vary(r, theme.motif, 0.5)
-                : makeMotif(r, meter, 1, { density: r.float(0.8, 1.6), syncopation: r.float(0.2, 0.7), grid: Math.max(1, ctx.minLen), leap: 0.3 })));
-            const events = [];
-            for (const { b, bar0 } of ctx.bars(section)) {
-                if (b % motif.bars) continue;
-                if (lead.length === 0 && b % 2 === 0 && style.space > 0.3) continue; // breathe
-                const notes = realize(motif, bar0, ctx, { center: (lo + hi) / 2, lo, hi, vel: ctx.loudness(level) });
-                events.push(...notes.filter(free));
-            }
-            return events;
+            const line = ctx.memo('line', `${section.material}.${section.bars}`, r => deriveLine(r, ctx, section, {
+                lo, hi, density: r.float(0.8, 1.6), legato: r.float(0.5, 0.9), echo: 3, lean: null, tally: new Map(),
+                memory: new Map([...(ctx.shared.memory ?? [])].map(([key, list]) => [key, list.slice()])),
+            }));
+            return renderLine(ctx, section, line, { lo, hi, vel: ctx.loudness(level) }).filter(free);
         },
     },
 

@@ -2,7 +2,8 @@
  * compose(id) -> song. A pure function: the same id gives the same song on
  * every machine, so all listeners hear the same broadcast.
  *
- * Pipeline: style (type, world, axes: style.js) -> meter, key, harmonic plan,
+ * Pipeline: style (type, world, axes and the song's lean on every named
+ * choice: style.js, dialect.js) -> meter, key, harmonic plan,
  * tempo -> form (fitted to the slot) -> tempo plan (tempo.js) -> chord
  * timeline -> palette and kit -> ensemble -> arrangement -> texture
  * (texture.js: groove, focus, rhythmic layers) -> ending kind -> parts
@@ -25,7 +26,6 @@ import { makePatch } from './sounds.js';
 import { makeKit } from './kits.js';
 import { pickPalette } from './worlds.js';
 import { pickTuning } from './tuning.js';
-import { bias } from './types.js';
 import { cut, pickEnding } from './cuts.js';
 import { mix, ringOut } from './mix.js';
 import { ornament } from './ornaments.js';
@@ -123,7 +123,6 @@ function context(song, part, rng) {
     const memos = new Map();
     const idioms = new Map();
     const [quiet, loud] = part.def.dynamics ?? [1, 1];
-    const factors = bias(song.style, part.name);
     const plays = (entry, layer) => !layer || !entry.layers || entry.layers.includes(layer);
     const ctx = {
         song, part, rng,
@@ -160,7 +159,7 @@ function context(song, part, rng) {
         },
         /**
          * A key of the part's idiom table (weights may be functions of ctx),
-         * leaning as the song's type says. With a layer, one of the idioms
+         * as the song leans on it (style.lean, by the part's name). With a layer, one of the idioms
          * that play in it (entry.layers, all if absent). The choice is made
          * once per table and layer; a part keeps the idioms it already plays
          * where they fit, so it changes idiom only where its layer asks.
@@ -172,7 +171,7 @@ function context(song, part, rng) {
             if (!by.has(key)) {
                 const fitting = Object.fromEntries(Object.entries(table).filter(([, entry]) => plays(entry, layer)));
                 const kept = new Set(by.values());
-                const lean = Object.fromEntries(Object.keys(table).map(name => [name, (factors[name] ?? 1) * (kept.has(name) ? 4 : 1)]));
+                const lean = name => song.style.lean(part.name, name) * (kept.has(name) ? 4 : 1);
                 by.set(key, r.fork(key).choose(Object.keys(fitting).length ? fitting : table, ctx, lean));
             }
             return by.get(key);
@@ -202,6 +201,6 @@ function describe(song) {
     const parts = song.parts.map(p => `${p.name}${p.label ? `:${p.label}` : ''}(${p.patch?.family ?? song.kit.family})`);
     return `#${song.id} · ${song.style.type} · ${NOTE_NAMES[song.key.root]} ${song.key.scale.name} · ${song.meter.name} @ ${Math.round(song.bpm)}${song.tempo.map(t => ` ${t}`).join('')}`
         + `${song.swing ? ' swing' : ''}, ${song.groove.name} groove · ${song.sections.map(section).join(' ')}`
-        + ` · ${song.plan.method} harmony${harmony ? ` (${harmony})` : ''} · ${song.palette.map(([w]) => w).join('+')}${song.tuning.name === 'equal' ? '' : `, ${song.tuning.name} tuning`}${effects ? ` (${effects})` : ''}`
+        + ` · ${song.plan.method} harmony ${song.plan.motions.join('+')}${harmony ? ` (${harmony})` : ''} · ${song.palette.map(([w]) => w).join('+')}${song.tuning.name === 'equal' ? '' : `, ${song.tuning.name} tuning`}${effects ? ` (${effects})` : ''}`
         + ` · ${parts.join(', ')}${song.stops.length ? ` · stops: ${tags(song.stops)}` : ''}${song.ornaments.length ? ` · ornaments: ${song.ornaments.join(', ')}` : ''} · ending: ${song.ending}`;
 }

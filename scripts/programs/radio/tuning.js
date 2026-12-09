@@ -8,7 +8,6 @@
  * which is part of its character.
  */
 import { mod } from './theory.js';
-import { bias } from './types.js';
 
 const cents = ratio => 1200 * Math.log2(ratio);
 
@@ -29,8 +28,8 @@ const fifths = fifth => () => {
 };
 
 /**
- * Tunings: how likely each is for a song (times the song type's factor,
- * types.js 'tuning'), and make(rng) -> (midi, root) -> cents.
+ * Tunings: how likely each is for a song (times the song's lean,
+ * style.lean 'tuning'), and make(rng) -> (midi, root) -> cents.
  */
 const TUNINGS = {
     /** Twelve equal semitones. */
@@ -53,7 +52,7 @@ const TUNINGS = {
 
 /** { name, tune(midi) -> the sounding pitch as fractional MIDI }. */
 export function pickTuning(rng, song) {
-    const name = rng.choose(TUNINGS, song.style, bias(song.style, 'tuning'));
+    const name = rng.choose(TUNINGS, song.style, name => song.style.lean('tuning', name));
     const offset = TUNINGS[name].make(rng.fork(name));
     return { name, tune: midi => midi + offset(midi, song.key.root) / 100 };
 }

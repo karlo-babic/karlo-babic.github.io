@@ -7,7 +7,6 @@
  */
 import { clamp } from './theory.js';
 import { WORLDS } from './worlds.js';
-import { bias } from './types.js';
 import { ENDINGS } from './cuts.js';
 
 /** Share of the song a fade-out ending takes. */
@@ -58,7 +57,7 @@ function trim(song) {
 
 /**
  * Insert effects on the song bus, in chain order: how likely each is for a
- * song (times the song type's factor, types.js 'fx'), and its settings.
+ * song (times the song's lean, style.lean 'fx'), and its settings.
  * player.js has a builder for each type.
  */
 const INSERTS = {
@@ -96,11 +95,7 @@ const INSERTS = {
 
 /** The song's insert chain: [{ type, ...settings }] in chain order. */
 function inserts(rng, song) {
-    const factors = bias(song.style, 'fx');
-    return Object.entries(INSERTS).flatMap(([type, insert]) => {
-        const r = rng.fork(type);
-        return r.chance(Math.min(1, insert.likely(song) * (factors[type] ?? 1))) ? [{ type, ...insert.make(r, song) }] : [];
-    });
+    return rng.uses(INSERTS, song, type => song.style.lean('fx', type)).map(type => ({ type, ...INSERTS[type].make(rng.fork(type), song) }));
 }
 
 /**

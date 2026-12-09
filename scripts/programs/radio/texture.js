@@ -33,7 +33,6 @@
  * turn the plan into playing of their own (ctx.activeSections, ctx.lean).
  */
 import { euclid } from './meter.js';
-import { bias } from './types.js';
 
 export const LAYERS = ['slow', 'mid', 'fast'];
 
@@ -102,11 +101,10 @@ const RELATIONS = {
  */
 export function texture(rng, song) {
     const { style, meter } = song;
-    const name = rng.choose(GROOVES, style, bias(style, 'groove'));
+    const name = rng.choose(GROOVES, style, name => style.lean('groove', name));
     const grid = song.fine && rng.chance(style.complexity) ? 1 : 2;
     song.groove = { name, hits: GROOVES[name].hits({ meter, rng: rng.fork('groove'), grid }) };
 
-    const factors = bias(style, 'focus');
     const habit = 1 + 4 * style.repetition; // weight of carrying on as before
     const planned = new Map(); // material.role -> the plan made for it
     const last = { focus: null, layers: new Map(), relations: new Map() };
@@ -125,7 +123,7 @@ export function texture(rng, song) {
             ?? r.fork(kind, part.name).weighted(weights.map(([option, w]) => [option, w * (last[kind].get(part) === option ? habit : 1)]));
 
         const focus = playing.find(p => p === before?.focus)
-            ?? r.weighted(playing.map(p => [p, (p.def.leads ?? 0.1) * (factors[p.name] ?? 1) * (p === last.focus ? habit : 1)]));
+            ?? r.weighted(playing.map(p => [p, (p.def.leads ?? 0.1) * style.lean('focus', p.name) * (p === last.focus ? habit : 1)]));
         const plan = { focus, layers: new Map(), relations: new Map() };
         const taken = { slow: 0, mid: 0, fast: 0 };
         for (const part of [focus, ...playing.filter(p => p !== focus)]) {

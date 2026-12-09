@@ -107,12 +107,12 @@ const waveName = w => (typeof w === 'string' ? w : w.pulse ? 'pulse' : w.string 
 
 /**
  * A patch for a family name ('acidBass') or a kind ('bass', 'pad', ...),
- * whose family comes from a world of the song's palette; shaped by the
- * song's style. lowEnd: the part plays the bass register, so it gets no sub
+ * whose family comes from a world of the song's palette (as the song leans
+ * on each family, style.lean 'sound'); shaped by the song's style. lowEnd: the part plays the bass register, so it gets no sub
  * layer.
  */
 export function makePatch(rng, sound, { palette, style, lowEnd = false }) {
-    const family = FAMILIES[sound] ? sound : rng.pick(WORLDS[worldFor(rng, palette, sound)][sound]);
+    const family = FAMILIES[sound] ? sound : rng.weighted(WORLDS[worldFor(rng, palette, sound)][sound].map(f => [f, style.lean('sound', f)]));
     const patch = modify(rng.fork('modifiers'), FAMILIES[family](rng, 0.6 + style.brightness * 0.8), lowEnd);
     const total = patch.osc.reduce((sum, o) => sum + (o.gain ?? 1), 0);
     const loud = patch.osc.reduce((sum, o) => sum + (o.gain ?? 1) * LOUDNESS[waveName(o.wave)], 0) / total;

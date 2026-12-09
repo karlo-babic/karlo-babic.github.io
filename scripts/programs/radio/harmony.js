@@ -1,16 +1,35 @@
 /**
- * Harmony: chord progressions per material, laid out as a timeline of
- * regions { at, len, chord } (in steps) covering the whole song.
+ * Harmony: chord progressions per material, derived from a grammar
+ * (grammar.js), laid out as a timeline of regions { at, len, chord } (in
+ * steps) covering the whole song.
  *
- * Several unrelated harmonic languages are available (functional cadences,
- * modal vamps, pedal points, root walks, stepwise lines, circle of fifths,
- * chromatic planing, 12-bar blues, one static chord); none is a default. Each progression
- * then passes through a few shaping steps: chromatic colour (complex songs),
- * inversions and passing chords (songs that develop rather than loop), and
- * the whole timeline through pushes (chord changes arriving early).
+ * The grammar prolongs a chord over a stretch of time, leading to the chord
+ * that comes after the stretch:
+ *
+ *   cycle     a material's progression, prolonging the tonic back to itself
+ *             (it loops): as a whole, over a pedal bass, on one chord
+ *             throughout, or as a twelve-bar blues;
+ *   prolong   a chord over a span: held, or kept for the first part while
+ *             the rest moves to a chord that approaches the next one (and
+ *             that part is prolonged in turn);
+ *   cut       where the span moves: halfway, or late (a long chord and a
+ *             short approach);
+ *   approach  the chord before another: from a fifth above (V I), a fourth
+ *             above (IV I), a step below (IV V) or above (bVII I), a third
+ *             above (vi IV) or below, its applied dominant (V/V V), its
+ *             tritone substitute, a borrowed chord, the same chord shape
+ *             moved (planing), or the chord over the bass note between.
+ *
+ * No harmonic language is listed: functional cadences, ii V I chains and
+ * circles of fifths (approaches of approaches), modal vamps (I IV I, i bVII
+ * i), stepwise runs and planing come out of the same rules, as the song's
+ * style and dialect weigh them. Each chord carries its scale, so melodies
+ * and bass lines follow borrowed and applied chords. Two shaping steps act on
+ * the whole: inversions (a bass that moves by step) and pushes (chord
+ * changes arriving early).
  */
 import { mod, pcDistance, makeChord, transposeChord, transposePcs, consonance, alterScale } from './theory.js';
-import { bias } from './types.js';
+import { derive } from './grammar.js';
 
 /** Chord built by stacking scale degrees (step 2 = thirds, step 3 = fourths). */
 export function degreeChord(key, degree, { size = 3, step = 2 } = {}) {
@@ -29,124 +48,11 @@ export function degreeChord(key, degree, { size = 3, step = 2 } = {}) {
 }
 
 /**
- * A degree of a seven-note scale, as the degree at the same place in the
- * key's scale: itself in seven-note scales, the nearest one in others. So
- * progressions written in seven-note degrees (I IV V, a circle of fourths)
- * work in any scale.
+ * A move of a seven-note scale, as the move by the same share of the key's
+ * scale: itself in seven-note scales, the nearest in others. So root motions
+ * written in seven-note degrees (a fifth is 4) work in any scale.
  */
 const fromSeven = (key, degree) => Math.round((degree * key.scale.pcs.length) / 7);
-
-/** Degrees with stable chords (all degrees in scales that have none, like whole tone). */
-function goodDegrees(key, opts) {
-    const all = key.scale.pcs.map((_, d) => d);
-    const good = all.filter(d => consonance(degreeChord(key, d, { ...opts, size: 3 })) >= 0.7);
-    return good.length >= 3 ? good : all;
-}
-
-/** Fill `count` slots from a short pattern over a few chords. */
-function tile(rng, count, a, b) {
-    const shapes = {
-        1: [[0]],
-        2: [[0, a], [0, b]],
-        3: [[0, a, b], [0, 0, a], [0, a, a]],
-        4: [[0, a, 0, b], [0, a, b, a], [0, 0, a, a], [0, a, 0, a], [0, a, b, b]],
-    };
-    if (count <= 4) return rng.pick(shapes[count]);
-    const half = tile(rng, Math.floor(count / 2), a, b);
-    const rest = tile(rng, count - half.length, a, b);
-    return [...half, ...rest];
-}
-
-const GENERATORS = {
-    functional(rng, key, count, opts) {
-        const NEXT = {
-            0: [[3, 1], [4, 1], [5, 1], [1, 0.6], [2, 0.3]],
-            1: [[4, 1.2], [6, 0.3], [3, 0.3]],
-            2: [[5, 1], [3, 0.6]],
-            3: [[4, 1], [0, 0.8], [1, 0.6], [5, 0.3]],
-            4: [[0, 1.2], [5, 0.6], [3, 0.4]],
-            5: [[1, 1], [3, 1], [4, 0.6], [2, 0.3]],
-            6: [[0, 1], [2, 0.4]],
-        };
-        let degs = [0];
-        for (let tries = 0; tries < 20; tries++) {
-            degs = [0];
-            while (degs.length < count) degs.push(rng.weighted(NEXT[degs[degs.length - 1]]));
-            if (count === 1 || [1, 3, 4, 6].includes(degs[count - 1])) break; // loops back home
-        }
-        return degs.map(d => degreeChord(key, fromSeven(key, d), opts));
-    },
-
-    vamp(rng, key, count, opts) {
-        const others = goodDegrees(key, opts).filter(d => d !== 0);
-        const a = rng.pick(others), b = rng.pick(others);
-        return tile(rng, count, a, b).map(d => degreeChord(key, d, opts));
-    },
-
-    pedal(rng, key, count, opts) {
-        return GENERATORS.vamp(rng, key, count, opts).map(c => ({ ...c, bass: key.root }));
-    },
-
-    walk(rng, key, count, opts) {
-        const n = key.scale.pcs.length;
-        const degs = [0];
-        while (degs.length < count) {
-            const prev = degs[degs.length - 1];
-            const options = [];
-            for (const move of [-4, -3, -2, -1, 1, 2, 3, 4]) {
-                const d = mod(prev + move, n);
-                if (d === prev) continue;
-                const w = (Math.abs(move) === 1 ? 0.5 : 1) * consonance(degreeChord(key, d, opts)) * (d === 0 ? 0.5 : 1);
-                options.push([d, w]);
-            }
-            degs.push(rng.weighted(options));
-        }
-        return degs.map(d => degreeChord(key, d, opts));
-    },
-
-    stepwise(rng, key, count, opts) {
-        const dir = rng.pick([-1, 1]);
-        return Array.from({ length: count }, (_, i) => degreeChord(key, i * dir, opts));
-    },
-
-    circle(rng, key, count, opts) {
-        // Roots rise by fourths and land on the tonic: ... vi ii V I.
-        return Array.from({ length: count }, (_, i) => degreeChord(key, fromSeven(key, 3 * (i - count + 1)), opts));
-    },
-
-    static(rng, key, count, opts) {
-        // The tonic throughout: music over a drone.
-        return Array.from({ length: count }, () => degreeChord(key, 0, opts));
-    },
-
-    planing(rng, key, count) {
-        // One chord shape moved around freely (cinematic / impressionist).
-        const [tones, scale] = rng.pick([
-            [[0, 4, 7], [0, 2, 4, 7, 9]],
-            [[0, 3, 7], [0, 3, 5, 7, 10]],
-            [[0, 2, 7], [0, 2, 5, 7, 10]],
-            [[0, 5, 7], [0, 2, 5, 7, 10]],
-            [[0, 4, 7, 11], [0, 2, 4, 7, 9, 11]],
-            [[0, 3, 7, 10], [0, 3, 5, 7, 10]],
-        ]);
-        const moves = [[3, 1], [-3, 1], [4, 1], [-4, 1], [2, 0.6], [-2, 0.6], [5, 0.5], [-5, 0.5], [1, 0.3], [-1, 0.3]];
-        const roots = [0];
-        while (roots.length < count) roots.push(roots[roots.length - 1] + rng.weighted(moves));
-        return roots.map(r => makeChord(mod(key.root + r, 12), tones, transposePcs(scale, key.root + r)));
-    },
-
-    blues(rng, key) {
-        const third = key.scale.pcs.includes(4) ? 4 : 3;
-        const tones = [0, third, 7, 10];
-        const form = rng.chance(0.5)
-            ? [0, 0, 0, 0, 5, 5, 0, 0, 7, 5, 0, 7]
-            : [0, 5, 0, 0, 5, 5, 0, 0, 7, 5, 0, 7];
-        return form.map(r => makeChord(mod(key.root + r, 12), tones, key.pcs));
-    },
-};
-
-/** Methods whose chords stay as written: chromatic colour, inversions and passing chords would spoil their language. */
-const AS_WRITTEN = new Set(['planing', 'blues', 'static']);
 
 /** Scales for an applied dominant, by the quality of the chord it leads to (harmonic minor has a major V). */
 const LOCAL = { major: [0, 2, 4, 5, 7, 9, 11], minor: [0, 2, 3, 5, 7, 8, 11] };
@@ -177,40 +83,6 @@ function borrowedChord(rng, key, chord, opts) {
     return null;
 }
 
-/**
- * Chromatic colour: each chord but the first is, with probability `amount`,
- * replaced by the applied dominant of the chord after it (the progression
- * loops, so the last leads back to the first) or by a borrowed chord. A pedal
- * bass stays. Melodies and bass lines follow, as every chord carries its scale.
- */
-function colour(rng, key, chords, opts, amount) {
-    const out = chords.slice();
-    for (let i = out.length - 1; i > 0; i--) {
-        if (!rng.chance(amount)) continue;
-        const chord = out[i];
-        const swap = rng.chance(0.5) ? appliedDominant(out[(i + 1) % out.length], opts.size) : borrowedChord(rng, key, chord, opts);
-        if (swap) out[i] = chord.bass === chord.root ? swap : { ...swap, bass: chord.bass };
-    }
-    return out;
-}
-
-/**
- * Inversions for a bass line that moves by step: a chord whose root leaps
- * from the previous bass, but which has another tone a step away, may go
- * over that tone (C G/B Am instead of C G Am). Pedal basses stay.
- */
-function invert(rng, chords, amount) {
-    const out = chords.slice();
-    for (let i = 1; i < out.length; i++) {
-        const chord = out[i];
-        const prev = out[i - 1].bass;
-        if (chord.bass !== chord.root || pcDistance(chord.root, prev) <= 2 || !rng.chance(amount)) continue;
-        const near = chord.pcs.filter(p => p !== chord.root && pcDistance(p, prev) > 0 && pcDistance(p, prev) <= 2);
-        if (near.length) out[i] = { ...chord, bass: rng.pick(near), inverted: true };
-    }
-    return out;
-}
-
 /** The scale note between two bass notes a third apart (the short way round), or null. */
 function passingNote(key, from, to) {
     const up = mod(to - from, 12);
@@ -233,83 +105,224 @@ function chordOver(key, pc, opts) {
     return candidates.length ? { ...candidates[0].c, bass: pc, passing: true } : null;
 }
 
-/**
- * Passing chords: where the bass leaps a third to the next chord (the
- * progression loops), the chord gives the second half of its time to a chord
- * over the scale note in between (C G/B Am, C Dm E).
+/*
+ * The grammar works on nodes { chord, degree }: degree is the chord's root
+ * as a degree of the key's scale, or null for a chord from outside it (an
+ * applied dominant, a planed shape), which only chromatic approaches can
+ * lead into.
  */
-function passing(rng, key, prog, opts, amount) {
-    return prog.flatMap((entry, i) => {
-        const next = prog[(i + 1) % prog.length];
-        const pc = entry.bars >= 1 ? passingNote(key, entry.chord.bass, next.chord.bass) : null;
-        const chord = pc !== null && rng.chance(amount) ? chordOver(key, pc, opts) : null;
-        return chord ? [{ chord: entry.chord, bars: entry.bars / 2 }, { chord, bars: entry.bars / 2 }] : [entry];
-    });
-}
 
-/** Weights of the harmonic methods, times the song type's factors. */
-function methodWeights(style, key, meter) {
-    const bluesy = key.scale.pcs.includes(7) && key.scale.pcs.includes(10) && ['4/4', '12/8'].includes(meter.name);
-    const factors = bias(style, 'harmony');
-    const weights = [
-        ['functional', 1],
-        ['vamp', 0.9],
-        ['pedal', 0.4 + (1 - style.complexity) * 0.5],
-        ['walk', 0.9],
-        ['stepwise', 0.7],
-        ['circle', 0.7],
-        ['planing', 0.15 + style.exotic * 0.6],
-        ['blues', bluesy ? 0.8 : 0],
-        ['static', 0.2 * style.repetition],
-    ];
-    return weights.map(([method, w]) => [method, w * (factors[method] ?? 1)]);
+/** The key's chord on `degree`. */
+const on = (env, degree) => ({ chord: degreeChord(env.key, degree, env.opts), degree: mod(degree, env.key.scale.pcs.length) });
+
+/** A chord as a node: its degree if its root is in the key's scale. */
+const node = (env, chord) => {
+    const degree = env.key.scale.pcs.indexOf(mod(chord.root - env.key.root, 12));
+    return { chord, degree: degree < 0 ? null : degree };
+};
+
+const samePcs = (a, b) => a.bass === b.bass && a.pcs.length === b.pcs.length && a.pcs.every(p => b.pcs.includes(p));
+
+/** A diatonic approach: the chord `by` seven-note degrees from the next one. */
+const diatonic = by => (a, env) => (a.next.degree === null ? null : on(env, a.next.degree + fromSeven(env.key, by)));
+
+/**
+ * Approaches: base weights from the style (s); make(a, env, rng) -> a node,
+ * or null where it does not apply; chance: whether make draws on rng. a: {
+ * from (the node prolonged before it), next (the node it approaches) }.
+ * Approaches made without chance are weighed by what they give: unstable
+ * chords and the next chord itself are unlikely.
+ */
+const APPROACHES = {
+    fifth:   { weight: () => 1.2, make: diatonic(4) },
+    fourth:  { weight: () => 0.8, make: diatonic(3) },
+    below:   { weight: () => 0.5, make: diatonic(-1) },
+    above:   { weight: () => 0.35, make: diatonic(1) },
+    third:   { weight: () => 0.5, make: diatonic(2) },
+    under:   { weight: () => 0.3, make: diatonic(-2) },
+    applied: { weight: s => 0.5 * s.complexity, make: (a, env) => node(env, appliedDominant(a.next.chord, env.opts.size)) },
+    tritone: {
+        weight: s => 0.3 * s.complexity * s.exotic,
+        make: (a, env) => ({ chord: { ...transposeChord(appliedDominant(a.next.chord, env.opts.size), 6), colour: 'tritone' }, degree: null }),
+    },
+    borrowed: {
+        chance: true,
+        weight: s => 0.4 * s.complexity,
+        make: (a, env, rng) => {
+            const plain = diatonic(rng.pick([4, 3, -1]))(a, env);
+            const chord = plain && borrowedChord(rng, env.key, plain.chord, env.opts);
+            return chord ? { chord, degree: plain.degree } : null;
+        },
+    },
+    planed: {
+        chance: true,
+        weight: s => 0.05 + 0.6 * s.exotic * s.exotic,
+        make: (a, env, rng) => ({ chord: { ...transposeChord(a.next.chord, rng.pick([-5, -4, -3, -2, 2, 3, 4, 5])), colour: 'planed' }, degree: null }),
+    },
+    passing: {
+        weight: s => 0.6 * (1 - s.repetition),
+        make: (a, env) => {
+            const pc = a.from && passingNote(env.key, a.from.chord.bass, a.next.chord.bass);
+            const chord = pc !== null && pc !== undefined ? chordOver(env.key, pc, env.opts) : null;
+            return chord ? node(env, chord) : null;
+        },
+    },
+};
+
+/** Spans of a cut, in bars: (len, unit) -> parts, or null. */
+const CUTS = {
+    half: (len, unit) => { const k = Math.round(len / unit); return [Math.ceil(k / 2) * unit, Math.floor(k / 2) * unit]; },
+    late: (len, unit) => (Math.round(len / unit) % 4 === 0 ? [(3 * len) / 4, len / 4] : null),
+};
+
+/** The twelve-bar blues, as root offsets from the tonic per bar (two common forms). */
+const BLUES = [[0, 0, 0, 0, 5, 5, 0, 0, 7, 5, 0, 7], [0, 5, 0, 0, 5, 5, 0, 0, 7, 5, 0, 7]];
+
+export const HARMONY = {
+    cycle: {
+        /** The tonic prolonged back to itself, moving at least once (one chord throughout is static). */
+        whole: {
+            weight: (a, d) => (d.env.blues || a.len < 2 * d.env.unit ? 0 : 3),
+            expand: (a, d) => d.expand('prolong', { x: d.env.tonic, len: a.len, next: d.env.tonic, moves: true }),
+        },
+        /** The same over the tonic in the bass throughout. */
+        pedal: {
+            weight: (a, d) => (d.env.blues || a.len < 2 * d.env.unit ? 0 : 0.4 + 0.5 * (1 - d.env.style.complexity)),
+            expand: (a, d) => d.expand('prolong', { x: d.env.tonic, len: a.len, next: d.env.tonic, moves: true })
+                .map(p => ({ ...p, chord: { ...p.chord, bass: d.env.key.root } })),
+        },
+        /** One chord throughout: music over a drone. */
+        static: {
+            weight: (a, d) => (d.env.blues ? 0 : 0.2 * d.env.style.repetition),
+            expand: (a, d) => [{ chord: d.env.tonic.chord, bars: a.len }],
+        },
+        /** Twelve bars of dominant sevenths on I, IV and V. */
+        blues: {
+            weight: (a, d) => (d.env.blues ? 1 : 0),
+            expand: (a, d) => {
+                const { key } = d.env;
+                const tones = [0, key.scale.pcs.includes(4) ? 4 : 3, 7, 10];
+                return d.rng.pick(BLUES).map(r => ({ chord: makeChord(mod(key.root + r, 12), tones, key.pcs), bars: 1 }));
+            },
+        },
+    },
+
+    prolong: {
+        /** One chord for the whole span (not where it must move). */
+        hold: {
+            weight: (a, d) => (a.moves ? 0 : Math.min(1, (d.env.rhythm / a.len) ** 2)),
+            expand: a => [{ chord: a.x.chord, bars: a.len }],
+        },
+        /** The chord, then (prolonged in turn) a chord approaching the next. */
+        move: {
+            weight: (a, d) => (a.len >= 2 * d.env.unit ? (a.len / d.env.rhythm) ** 1.5 : 0),
+            expand(a, d) {
+                const [first, rest] = d.expand('cut', a);
+                const y = d.expand('approach', { from: a.x, next: a.next });
+                return [
+                    ...d.expand('prolong', { x: a.x, len: first, next: y }),
+                    ...d.expand('prolong', { x: y, len: rest, next: a.next }),
+                ];
+            },
+        },
+    },
+
+    cut: Object.fromEntries(Object.entries(CUTS).map(([name, cut]) => [name, {
+        weight: (a, d) => (cut(a.len, d.env.unit) ? { half: 1, late: 0.4 }[name] : 0),
+        expand: (a, d) => cut(a.len, d.env.unit),
+    }])),
+
+    approach: Object.fromEntries(Object.entries(APPROACHES).map(([name, approach]) => [name, {
+        weight: (a, d) => {
+            const base = approach.weight(d.env.style);
+            if (approach.chance) return base; // decided by chance: weighed as written
+            const y = approach.make(a, d.env);
+            if (!y || samePcs(y.chord, a.next.chord)) return 0;
+            return base * (consonance(y.chord) >= 0.7 || y.chord.colour ? 1 : 0.1);
+        },
+        // A chance approach that does not apply falls back to the dominant (applied where the next chord is not the key's).
+        expand: (a, d) => approach.make(a, d.env, d.rng) ?? (diatonic(4)(a, d.env) ?? APPROACHES.applied.make(a, d.env)),
+    }])),
+};
+
+/** Weights of the cycle's harmonic rhythm: [bars per chord, weight]. */
+function rhythms(style, cycle) {
+    return [[0.5, style.complexity * 0.8], [1, 1], [2, 0.8], [4, 0.3 + (1 - style.complexity)]].filter(([b]) => b <= cycle && cycle / b <= 8);
 }
 
 /**
- * Song-wide harmonic language: method, cycle length, harmonic rhythm, chord
- * size, and the phrase lengths (in bars) that fit the cycle.
+ * Song-wide harmonic plan: whether it is a blues, the cycle length, the
+ * typical harmonic rhythm, chord size and stacking, and the phrase lengths
+ * (in bars) that fit the cycle.
  */
 export function planHarmony(rng, style, meter, key) {
-    const method = rng.weighted(methodWeights(style, key, meter));
-    const still = method === 'vamp' || method === 'pedal' || method === 'static';
-    const cycle = method === 'blues' ? 12 : rng.weighted([[1, still ? 0.6 : 0.1], [2, 1], [4, 2], [8, 0.8]]);
-    const rhythms = [[0.5, style.complexity * 0.8], [1, 1], [2, 0.8], [4, 0.3 + (1 - style.complexity)]]
-        .filter(([b]) => b <= cycle && cycle / b <= 8);
-    const barsPerChord = method === 'blues' ? 1 : rng.weighted(rhythms);
+    const bluesy = key.scale.pcs.includes(7) && key.scale.pcs.includes(10) && ['4/4', '12/8'].includes(meter.name);
+    const blues = bluesy && rng.chance(0.25);
+    const cycle = blues ? 12 : rng.weighted([[1, 0.15], [2, 1], [4, 2], [8, 0.8]]);
+    const barsPerChord = blues ? 1 : rng.weighted(rhythms(style, cycle));
     const size = rng.weighted([[2, style.grit * 0.4], [3, 1.2 - style.complexity * 0.6], [4, 0.3 + style.complexity], [5, style.complexity * 0.5]]);
     const step = rng.chance(0.08 + style.exotic * 0.15) ? 3 : 2;
-    const units = method === 'blues' ? [12] : cycle >= 8 ? [cycle, cycle / 2] : [4, 2];
-    return { method, cycle, barsPerChord, size, step, units };
+    const units = blues ? [12] : cycle >= 8 ? [cycle, cycle / 2] : [4, 2];
+    return { blues, cycle, barsPerChord, size, step, units };
 }
 
-function progression(rng, song, method) {
-    const { cycle, barsPerChord, size, step } = song.plan;
-    const count = method === 'blues' ? 12 : Math.max(1, Math.round(cycle / barsPerChord));
-    const bars = method === 'blues' ? 1 : barsPerChord;
-    const { key, style } = song;
-    const opts = { size, step };
-    const shaped = !AS_WRITTEN.has(method);
-    // How composed (rather than looped) the bass line is.
-    const flow = shaped ? 1 - style.repetition : 0;
-    let chords = GENERATORS[method](rng, key, count, opts);
-    chords = colour(rng.fork('colour'), key, chords, opts, shaped ? 0.3 * style.complexity : 0);
-    chords = invert(rng.fork('invert'), chords, 0.6 * flow);
-    return passing(rng.fork('passing'), key, chords.map(chord => ({ chord, bars })), opts, 0.6 * flow);
+/** A material's progression: [{ chord, bars }] filling the cycle, consecutive equal chords merged; and the derivation's tally. */
+function progression(rng, song) {
+    const { key, style, plan } = song;
+    const opts = { size: plan.size, step: plan.step };
+    const env = { key, style, opts, blues: plan.blues, rhythm: plan.barsPerChord, unit: plan.barsPerChord < 1 ? 0.5 : 1 };
+    env.tonic = on(env, 0);
+    const tally = new Map();
+    const d = derive(HARMONY, { rng, lean: song.style.lean, env, tally });
+    const out = [];
+    for (const p of d.expand('cycle', { len: plan.cycle })) {
+        const last = out[out.length - 1];
+        if (last && samePcs(last.chord, p.chord) && last.chord.colour === p.chord.colour) last.bars += p.bars;
+        else out.push({ ...p });
+    }
+    return { prog: out, tally };
 }
 
-/** The whole song's chord timeline. Also sets section.transpose. */
+/**
+ * Inversions for a bass line that moves by step: a chord whose root leaps
+ * from the previous bass, but which has another tone a step away, may go
+ * over that tone (C G/B Am instead of C G Am). Pedal basses stay.
+ */
+function invert(rng, prog, amount) {
+    const out = prog.map(p => ({ ...p }));
+    for (let i = 1; i < out.length; i++) {
+        const chord = out[i].chord;
+        const prev = out[i - 1].chord.bass;
+        if (chord.bass !== chord.root || pcDistance(chord.root, prev) <= 2 || !rng.chance(amount)) continue;
+        const near = chord.pcs.filter(p => p !== chord.root && pcDistance(p, prev) > 0 && pcDistance(p, prev) <= 2);
+        if (near.length) out[i].chord = { ...chord, bass: rng.pick(near), inverted: true };
+    }
+    return out;
+}
+
+/**
+ * The whole song's chord timeline. Also sets section.transpose, and on the
+ * plan the cycle kind of the first material (plan.method) and the
+ * approaches most used (plan.motions).
+ */
 export function buildTimeline(rng, song) {
     const { sections, meter, key, plan, style } = song;
     const materials = [...new Set(sections.map(s => s.material))];
-    const others = methodWeights(style, key, meter).filter(([m]) => m !== 'blues');
     const progs = {};
     const shift = {};
+    const tally = new Map();
     materials.forEach((m, i) => {
         const r = rng.fork('material', m);
-        const method = i === 0 || plan.method === 'blues' || r.chance(0.55) ? plan.method : r.weighted(others);
-        progs[m] = progression(r, song, method);
+        const { prog, tally: t } = progression(r, song);
+        const kind = ['whole', 'pedal', 'static', 'blues'].find(k => t.get(`cycle.${k}`));
+        if (i === 0) plan.method = kind;
+        for (const [k, n] of t) tally.set(k, (tally.get(k) ?? 0) + n);
+        // How composed (rather than looped) the bass line is.
+        const flow = kind === 'whole' ? 1 - style.repetition : 0;
+        progs[m] = invert(r.fork('invert'), prog, 0.6 * flow);
         shift[m] = i > 0 && r.chance(0.15) ? r.pick([5, 7, -2, 3, -3, 2]) : 0;
     });
+    plan.motions = [...tally].filter(([k]) => k.startsWith('approach.')).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([k]) => k.slice(9));
 
     // Optional lift: from the last return of the climactic material onwards, up a step.
     const lift = rng.chance(0.2) ? rng.pick([1, 2]) : 0;
@@ -318,17 +331,17 @@ export function buildTimeline(rng, song) {
     const liftFrom = lift && returns.length > 1 ? returns[returns.length - 1].index : Infinity;
     sections.forEach(s => { s.transpose = shift[s.material] + (s.index >= liftFrom ? lift : 0); });
 
+    // Each section loops its material's progression from its first bar; half bars end at the bar's middle pulse.
+    const stepOf = bars => Math.floor(bars) * meter.steps + (bars % 1 ? meter.halfBar : 0);
     const regions = [];
     for (const s of sections) {
         const prog = progs[s.material];
-        let at = s.start;
-        for (let i = 0; at < s.end; i++) {
+        for (let bar = 0, i = 0; bar < s.bars; i++) {
             const { chord, bars } = prog[i % prog.length];
-            let len = bars >= 1 ? bars * meter.steps
-                : (at % meter.steps === 0 ? meter.halfBar : meter.steps - meter.halfBar);
-            len = Math.min(len, s.end - at);
-            regions.push({ at, len, chord: transposeChord(chord, s.transpose) });
-            at += len;
+            const at = s.start + stepOf(bar);
+            const len = Math.min(s.start + stepOf(bar + bars), s.end) - at;
+            if (len > 0) regions.push({ at, len, chord: transposeChord(chord, s.transpose) });
+            bar += bars;
         }
     }
 
@@ -372,7 +385,7 @@ function anticipate(rng, song, regions) {
     for (let i = 1; i < regions.length - 1; i++) {
         const region = regions[i];
         const push = pushOf[sections.find(s => region.at < s.end).material];
-        if (!push || regions[i - 1].len <= push) continue;
+        if (!push || regions[i - 1].len <= push || samePcs(regions[i - 1].chord, region.chord)) continue;
         region.at -= push;
         region.len += push;
         region.push = push;

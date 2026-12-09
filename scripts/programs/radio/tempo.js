@@ -13,7 +13,6 @@
  * plan into time. Inflections (rubato, a final
  * ritardando) are not planned here but played on top (timing.js).
  */
-import { bias } from './types.js';
 
 /**
  * Slowest and fastest pulse (per minute) a section may have. The plan is
@@ -25,8 +24,8 @@ import { bias } from './types.js';
 const PULSE_RANGE = [40, 200];
 
 /**
- * Moves: how likely a song is to use each (times the song type's factor,
- * types.js 'tempo'; hold is always available), how much a section wants it,
+ * Moves: how likely a song is to use each (times the song's lean,
+ * style.lean 'tempo'; hold is always available), how much a section wants it,
  * and make(g) -> [start, end]. g: { rng, style, section, prev (section),
  * now (the tempo the last section ended on), known (this section's tempo
  * when heard before, or undefined), fits(tempo) (whether it stays in range) }.
@@ -83,12 +82,8 @@ const MOVES = {
 
 /** Plans section.tempo for every section; returns the names of the moves made (not hold or recall). */
 export function planTempo(rng, style, sections, pulse) {
-    const factors = bias(style, 'tempo');
-    const used = Object.keys(MOVES).filter(name => {
-        const { likely } = MOVES[name];
-        return rng.fork('use', name).chance(Math.min(1, (typeof likely === 'function' ? likely(style) : likely) * (factors[name] ?? 1)));
-    });
-    const table = Object.fromEntries(used.map(name => [name, MOVES[name]]));
+    const used = new Set(['hold', ...rng.uses(MOVES, style, name => style.lean('tempo', name))]); // holding is always possible
+    const table = Object.fromEntries([...used].map(name => [name, MOVES[name]]));
     const spread = Math.min(pulse / PULSE_RANGE[0], PULSE_RANGE[1] / pulse);
     let slowest = 1, fastest = 1;
     const fits = t => Math.max(fastest, t) / Math.min(slowest, t) <= spread;

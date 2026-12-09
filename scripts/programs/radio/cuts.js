@@ -10,11 +10,10 @@
  */
 import { snap } from './theory.js';
 import { chordAt } from './harmony.js';
-import { bias } from './types.js';
 
 /**
- * Endings: how likely each is (times the song type's factor, types.js
- * 'ending'), and how the band plays it. hold: how long the last downbeat
+ * Endings: how likely each is (times the song's lean, style.lean 'ending'),
+ * and how the band plays it. hold: how long the last downbeat
  * sounds (steps), with nothing starting after it; fade: the mix fades the
  * song out instead (mix.js); leave: the parts drop out one by one first.
  */
@@ -29,7 +28,7 @@ export const ENDINGS = {
     dissolve: { weight: 0.3, hold: meter => meter.steps, leave: true },
 };
 
-export const pickEnding = (rng, style) => rng.choose(ENDINGS, null, bias(style, 'ending'));
+export const pickEnding = (rng, style) => rng.choose(ENDINGS, null, name => style.lean('ending', name));
 
 /** Parts that articulate the harmony, and so move with a pushed chord change. */
 const HARMONIC = new Set(['foundation', 'harmony']);
@@ -84,7 +83,7 @@ function stop(rng, song) {
         const next = sections[i + 1];
         const r = rng.fork(s.material, s.role, next.material);
         if (s.bars < 2 || next.energy < s.energy - 0.05 || !r.chance(likely)) return;
-        const name = r.choose(STOPS);
+        const name = r.choose(STOPS, null, kind => song.style.lean('stop', kind));
         const kind = STOPS[name];
         const from = s.end - kind.gap(meter);
         for (const part of song.parts) {

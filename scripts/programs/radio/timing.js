@@ -10,12 +10,11 @@
  * fills its duration: a slower ending makes the rest a little faster.
  */
 import { mod, clamp } from './theory.js';
-import { bias } from './types.js';
 import { ENDINGS } from './cuts.js';
 
 /**
- * Inflections: how likely each is for a song (times the song type's factor,
- * types.js 'tempo', at most certain), and the factor it gives the tempo at
+ * Inflections: how likely each is for a song (times the song's lean,
+ * style.lean 'tempo', at most certain), and the factor it gives the tempo at
  * each step.
  */
 const INFLECTIONS = {
@@ -56,8 +55,7 @@ const INFLECTIONS = {
 /** { time(step) -> seconds, stepAt(seconds) -> step (swing ignored), inflections: their names } */
 export function timing(rng, song) {
     const { steps, duration, swing, swingUnit } = song;
-    const factors = bias(song.style, 'tempo');
-    const inflections = Object.keys(INFLECTIONS).filter(name => rng.chance(Math.min(1, INFLECTIONS[name].likely(song) * (factors[name] ?? 1))));
+    const inflections = rng.uses(INFLECTIONS, song, name => song.style.lean('tempo', name));
     const rates = [song.pace, ...inflections.map(name => INFLECTIONS[name].make(rng.fork(name), song))];
     const rate = step => rates.reduce((r, f) => r * f(step), 1);
 

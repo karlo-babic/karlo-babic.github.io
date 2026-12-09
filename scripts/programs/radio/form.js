@@ -16,7 +16,6 @@
  * phrases, and the tempo is later adjusted so the bars fill the slot exactly.
  */
 import { clamp } from './theory.js';
-import { bias } from './types.js';
 
 /**
  * Section roles. energy: the role's level ('arc': rises and falls over the
@@ -62,8 +61,7 @@ const level = role => (typeof ROLES[role].energy === 'number' ? ROLES[role].ener
 
 /** A main role for new material, set apart in energy from `from` if given. */
 function mainRole(rng, style, from) {
-    const factors = bias(style, 'role');
-    return rng.weighted(MAIN_ROLES.map(r => [r, ROLES[r].main * (factors[r] ?? 1) * (from === undefined ? 1 : 0.1 + Math.abs(level(r) - from))]));
+    return rng.weighted(MAIN_ROLES.map(r => [r, ROLES[r].main * style.lean('role', r) * (from === undefined ? 1 : 0.1 + Math.abs(level(r) - from))]));
 }
 
 /**
@@ -124,7 +122,7 @@ function generate(rng, style, most) {
             fresh: MATERIALS[used.length] ?? null,
             earlier: used.filter(m => m !== last.material),
         };
-        move = rng.choose(MOVES, g, bias(style, 'move'));
+        move = rng.choose(MOVES, g, name => style.lean('move', name));
         add(MOVES[move].make(g));
     }
     return frame(rng, mains, most);

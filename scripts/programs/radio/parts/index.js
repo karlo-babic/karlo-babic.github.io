@@ -20,7 +20,7 @@
  * (slide: the pitch to glide from, over glide seconds or the patch's; offset: seconds off the step)
  * or { at, drum, vel }; a label for the song summary; a sound kind replacing the default.
  * A part with several idioms keeps them in a table of { weight, layers?, ... } and picks one with
- * ctx.choose(table, layer) (so song types can lean on them, types.js).
+ * ctx.choose(table, layer) (so songs can lean on them, style.lean).
  * Every part plays to the same texture plan (texture.js), so composition order does not matter
  * except where one part follows another's notes: catalog order is composition order, and later
  * parts read earlier ones through ctx.shared (counter-melody follows the lead, bells and
@@ -28,7 +28,6 @@
  * Adding an instrument means adding a file here and listing it in CATALOG.
  */
 import { clamp } from '../theory.js';
-import { bias } from '../types.js';
 import drums from './drums.js';
 import perc from './perc.js';
 import bass from './bass.js';
@@ -55,13 +54,12 @@ const carries = def => def.role !== 'rhythm' && def.role !== 'foundation';
  */
 export function chooseEnsemble(rng, style) {
     const size = 1 + Math.floor(8 * clamp(1 - style.space + rng.float(-0.1, 0.1), 0, 0.999));
-    const factors = bias(style, 'part');
     const chosen = new Set();
     const has = name => [...chosen].some(def => def.name === name);
     while (chosen.size < size) {
         const mustCarry = chosen.size === size - 1 && ![...chosen].some(carries);
         const options = CATALOG.filter(def => !chosen.has(def) && (!mustCarry || carries(def)));
-        chosen.add(rng.weighted(options.map(def => [def, def.likely(style, has) * (factors[def.name] ?? 1)])));
+        chosen.add(rng.weighted(options.map(def => [def, def.likely(style, has) * style.lean('part', def.name)])));
     }
     return CATALOG.filter(def => chosen.has(def));
 }
