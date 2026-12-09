@@ -43,12 +43,13 @@ const IDIOMS = {
     line: {
         weight: ({ style }) => 0.2 + style.swing + style.complexity * 0.4,
         layers: ['slow', 'mid'],
-        section({ ctx, section, layer, vel }) {
+        relations: ['lock', 'answer', 'apart'],
+        section({ ctx, section, layer, relation, vel }) {
             const [low] = ctx.register;
             const lo = low + 3, hi = low + 22;
             const points = through(ctx, section, lo, hi);
-            const line = ctx.memo('line', `${layer}.${points.map(p => `${p.at}:${p.deg}`).join(' ')}`, r => deriveThrough(r, ctx, section, points, {
-                lo, hi, density: layer === 'slow' ? 0.85 : 1.6, legato: r.float(0.75, 0.95), echo: 0.5, lean: null,
+            const line = ctx.memo('line', `${layer}.${relation}.${points.map(p => `${p.at}:${p.deg}`).join(' ')}`, r => deriveThrough(r, ctx, section, points, {
+                lo, hi, density: layer === 'slow' ? 0.85 : 1.6, legato: r.float(0.75, 0.95), echo: 0.5, lean: ctx.lean(relation),
             }));
             return renderLine(ctx, section, line, { lo, hi, vel });
         },
@@ -56,6 +57,7 @@ const IDIOMS = {
     riff: {
         weight: 0.8,
         layers: ['mid'],
+        relations: ['lock', 'answer', 'apart'],
         bar({ ctx, section, relation, play }) {
             for (const n of ctx.memo('riff', `${section.material}.${relation}`, r => makeRiff(r, ctx, relation))) play(n.at, n.len, n.tone);
         },
@@ -71,6 +73,7 @@ const IDIOMS = {
     offbeat: {
         weight: 0.3,
         layers: ['slow'],
+        relations: ['answer'],
         bar({ ctx: { meter }, r, play }) {
             meter.starts.forEach((p, i) => play(p + meter.groups[i] / 2, meter.groups[i] / 2, i % 2 ? r.pick(['fifth', 'tone', 'root']) : 'root'));
         },
@@ -157,12 +160,12 @@ export default {
         const events = [];
         let prev = null;
         for (const { section, level, layer, relation } of ctx.activeSections()) {
-            const name = ctx.choose(IDIOMS, layer);
+            const name = ctx.choose(IDIOMS, layer, relation);
             used.add(name);
             const r = rng.fork('section', section.material);
             const vel = ctx.loudness(level);
             if (IDIOMS[name].section) {
-                events.push(...IDIOMS[name].section({ ctx, section, layer, vel }));
+                events.push(...IDIOMS[name].section({ ctx, section, layer, relation, vel }));
                 prev = events[events.length - 1] ?? prev;
                 continue;
             }

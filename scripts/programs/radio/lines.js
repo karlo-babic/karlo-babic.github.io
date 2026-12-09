@@ -36,14 +36,6 @@ import { derive } from './grammar.js';
 
 const sign = x => Math.sign(x) || 1;
 
-/**
- * The metric weight from which a beat is strong: the downbeat, and the middle
- * of longer bars (meter.js). A melody note there is heard as part of the
- * harmony, so it is a chord tone or resolves to one; on the other pulses it
- * may pass.
- */
-const STRONG = 0.8;
-
 /** The degree nearest `deg` that is a chord tone at step `at`, searching outwards. */
 function chordToneNear(env, deg, at) {
     for (let k = 0; k < 7; k++) {
@@ -129,6 +121,12 @@ const recalled = (d, a, fits = () => true) => d.recall(`span ${a.len}`).filter(s
 /** Whether recalled notes, played from this span's head, stay in the range. */
 const inRange = (d, a, notes) => notes.every(n => a.head + n.deg >= d.env.lo && a.head + n.deg <= d.env.hi);
 
+/** Whether a recalled span can be echoed here: inside the range, and in a cadence ending on its goal. */
+const echoes = (d, a, s) => inRange(d, a, s.notes) && (!a.tail || a.head + s.notes[s.notes.length - 1].deg === a.next);
+
+/** The notes starting a cadence's parts (a.tail), the last of them its goal; other spans' as they are. */
+const arriving = (a, head) => (a.tail ? [...head.slice(0, -1), a.next] : head);
+
 /** One of the recalled spans, the recent likelier. */
 const recent = (d, list) => d.rng.weighted(list.map((s, i) => [s, i + 1]));
 
@@ -195,9 +193,9 @@ const LINE = {
     },
 
     span: {
-        /** One note for the whole span (articulated as the line's legato; a cadence is held). */
+        /** One note for the whole span (articulated as the line's legato; a cadence is held). Not a cadence still short of its goal. */
         hold: {
-            weight: (a, d) => Math.min(1, (d.env.noteLen / a.len) ** 2),
+            weight: (a, d) => (a.tail && a.head !== a.next ? 0 : Math.min(1, (d.env.noteLen / a.len) ** 2)),
             expand: (a, d) => [{ at: a.at, len: a.tail ? a.len : Math.max(1, Math.round(a.len * d.env.legato)), deg: a.head }],
         },
         /** Cut into shorter spans, each starting on a note chosen towards where this span goes. A cadence rather holds. */
@@ -206,9 +204,9 @@ const LINE = {
             expand(a, d) {
                 const parts = d.expand('divide', a);
                 const at = starts(parts).map(s => a.at + s);
-                const head = heads(d, a, at);
+                const head = arriving(a, heads(d, a, at));
                 return keep(d, a, parts.flatMap((len, i) => d.expand('span', {
-                    at: at[i], len, head: head[i], next: head[i + 1] ?? a.next, first: a.first && i === 0, tail: a.tail,
+                    at: at[i], len, head: head[i], next: head[i + 1] ?? a.next, first: a.first && i === 0, tail: a.tail && i === parts.length - 1,
                 })));
             },
         },
@@ -220,9 +218,9 @@ const LINE = {
          * span anew; env.echo is how much likelier the old is than the new.
          */
         echo: {
-            weight: (a, d) => (recalled(d, a, s => inRange(d, a, s.notes)).length ? d.env.echo * newWeight(a, d) : 0),
+            weight: (a, d) => (recalled(d, a, s => echoes(d, a, s)).length ? d.env.echo * newWeight(a, d) : 0),
             expand(a, d) {
-                const shape = recent(d, recalled(d, a, s => inRange(d, a, s.notes)));
+                const shape = recent(d, recalled(d, a, s => echoes(d, a, s)));
                 return shape.notes.map(n => ({ at: a.at + n.at, len: n.len, deg: a.head + n.deg }));
             },
         },
@@ -230,7 +228,7 @@ const LINE = {
             weight: (a, d) => (recalled(d, a).length ? 0.6 * d.env.echo * newWeight(a, d) : 0),
             expand(a, d) {
                 const shape = recent(d, recalled(d, a));
-                const head = heads(d, a, shape.notes.map(n => a.at + n.at));
+                const head = arriving(a, heads(d, a, shape.notes.map(n => a.at + n.at)));
                 return keep(d, a, shape.notes.map((n, i) => ({ at: a.at + n.at, len: n.len, deg: head[i] })));
             },
         },
@@ -248,9 +246,9 @@ const LINE = {
                 return keep(d, a, [...first, ...d.expand('span', { at: a.at + h, len: a.len - h, head, next: a.next, tail: a.tail })]);
             },
         },
-        /** Silence: a breath, likelier after a cadence. Never where a phrase or cadence starts. */
+        /** Silence: a breath. Never where a phrase starts, nor in place of a cadence's last note. */
         rest: {
-            weight: a => (a.first ? 0 : a.tail ? 0.4 : 0.05),
+            weight: a => (a.first || a.tail ? 0 : 0.05),
             expand: () => [],
         },
     },
@@ -302,7 +300,7 @@ function derivation(rng, ctx, section, { lo, hi, density, legato, echo, lean, me
         unit: ctx.minLen > 1 || density < 0.9 ? 2 : 1,
         bar: meter.steps,
         phrase: ctx.song.phrase * meter.steps,
-        strong: at => meter.accent[mod(at, meter.steps)] >= STRONG,
+        strong: meter.isStrong,
     };
     return { d: derive(LINE, { rng, lean: ctx.song.style.lean, env, memory, tally }), env };
 }
@@ -399,7 +397,7 @@ function critic(notes, env, wanted) {
  * Whether a note off the chord resolves: the next note is a step away, on a
  * chord tone (an appoggiatura, a suspension). chordTone(deg, at).
  */
-const resolves = (n, next, chordTone) => !!next && Math.abs(next.deg - n.deg) === 1 && next.at - n.at <= 8 && chordTone(next.deg, next.at);
+const resolves = (n, next, chordTone) => !!next && Math.abs(next.deg - n.deg) === 1 && chordTone(next.deg, next.at);
 
 /**
  * A line as events in `section`, on the chords sounding there. Accented
@@ -421,11 +419,11 @@ export function renderLine(ctx, section, line, { lo, hi, vel }) {
         const at = section.start + n.at;
         if (at >= section.end) return;
         const chord = ctx.chordAt(at);
-        const strong = meter.accent[mod(at, meter.steps)] >= STRONG;
+        const strong = meter.isStrong(at);
         let midi = pitch(n.deg);
         if (!chord.scale.includes(mod(midi, 12))) midi = snap(midi, chord.scale);
         const resolved = resolves(n, line.notes[i + 1], chordTone);
-        if ((strong && !resolved && !chord.pcs.includes(mod(midi, 12))) || (n.len >= meter.pulse && !resolved && clashes(midi, chord))) midi = snap(midi, chord.pcs);
+        if (!resolved && ((strong && !chord.pcs.includes(mod(midi, 12))) || (n.len >= meter.pulse && clashes(midi, chord)))) midi = snap(midi, chord.pcs);
         const weight = (strong ? 1 : 0.82) * (n.len >= meter.pulse ? 1.05 : 1) * (1 + 0.12 * (n.deg - middle) / reach);
         out.push({ at, len: Math.min(n.len, section.end - at), midi, vel: vel * weight });
     });

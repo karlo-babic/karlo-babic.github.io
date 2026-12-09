@@ -26,7 +26,7 @@ const IDIOMS = {
                 const chord = ctx.chordAt(n.at);
                 let midi = scaleStep(n.midi, below, chord.scale);
                 if (midi >= n.midi) midi -= 12;
-                if (meter.accent[n.at % meter.steps] >= 0.65) midi = snap(midi, chord.pcs);
+                if (meter.isStrong(n.at)) midi = snap(midi, chord.pcs);
                 if (midi >= n.midi) midi -= 12;
                 events.push({ ...n, midi: fold(midi, lo, hi), vel: n.vel * 0.7 });
             }
@@ -49,7 +49,7 @@ const IDIOMS = {
                 if (at < section.start || at >= section.end) continue;
                 const chord = ctx.chordAt(at);
                 let midi = scaleStep(n.midi, steps, chord.scale);
-                if (meter.accent[at % meter.steps] >= 0.65) midi = snap(midi, chord.pcs);
+                if (meter.isStrong(at)) midi = snap(midi, chord.pcs);
                 events.push({ ...n, at, midi: fold(midi, lo, hi), vel: n.vel * 0.8 });
             }
             return events;

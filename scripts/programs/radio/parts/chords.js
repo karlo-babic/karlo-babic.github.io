@@ -6,14 +6,20 @@
 import { voiceChord } from '../theory.js';
 import { makeRhythm } from '../meter.js';
 
-/** Comping styles: onsets(meter, r, layer, lean) -> where in the bar the chord is struck (steps), per material and layer. */
+/**
+ * Comping styles: onsets(meter, r, layer, lean) -> where in the bar the chord
+ * is struck (steps), per material and layer. relations: the relations to the
+ * groove a style keeps (apart if absent): off-beat chords answer it, and
+ * syncopated comping follows the groove as asked.
+ */
 const COMPING = {
-    offbeat:    { weight: 0.8, layers: ['slow'], onsets: ({ starts, groups }) => starts.map((s, i) => s + groups[i] / 2) },
+    offbeat:    { weight: 0.8, layers: ['slow'], relations: ['answer'], onsets: ({ starts, groups }) => starts.map((s, i) => s + groups[i] / 2) },
     pulse:      { weight: 0.8, layers: ['slow'], onsets: ({ starts }) => starts.slice() },
     eighths:    { weight: ({ style }) => 0.3 + style.energy * 0.7, layers: ['mid'], onsets: ({ steps }) => [...Array(steps).keys()].filter(p => p % 2 === 0) },
     syncopated: {
         weight: ({ style }) => 0.6 + style.complexity,
         layers: ['mid', 'fast'],
+        relations: ['lock', 'answer', 'apart'],
         onsets: (meter, r, layer, lean) => makeRhythm(r, meter, 1, layer === 'fast'
             ? { density: r.float(1.6, 2.6), syncopation: r.float(0.4, 0.8), grid: 1, lean }
             : { density: r.float(0.6, 1.4), syncopation: r.float(0.5, 0.9), grid: 2, lean }).map(n => n.at),
@@ -46,7 +52,7 @@ export default {
         const events = [];
         let prev = null;
         for (const { section, level, layer, relation } of ctx.activeSections()) {
-            const name = ctx.choose(COMPING, layer);
+            const name = ctx.choose(COMPING, layer, relation);
             const comping = COMPING[name];
             used.add(name);
             const ats = ctx.memo('pattern', `${section.material}.${name}.${layer}.${relation}`, r => comping.onsets(meter, r, layer, ctx.lean(relation)));

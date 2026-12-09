@@ -124,6 +124,7 @@ function context(song, part, rng) {
     const idioms = new Map();
     const [quiet, loud] = part.def.dynamics ?? [1, 1];
     const plays = (entry, layer) => !layer || !entry.layers || entry.layers.includes(layer);
+    const keeps = (entry, relation) => !relation || (entry.relations ?? ['apart']).includes(relation);
     const ctx = {
         song, part, rng,
         meter: song.meter,
@@ -160,20 +161,27 @@ function context(song, part, rng) {
         /**
          * A key of the part's idiom table (weights may be functions of ctx),
          * as the song leans on it (style.lean, by the part's name). With a
-         * layer, one of the idioms that play in it (entry.layers, all if
-         * absent). The choice is made once per table and layer; a part keeps
-         * the idioms it already plays where they fit, so it changes idiom
-         * only where its layer asks.
+         * layer and a relation to the groove (texture.js), one of the idioms
+         * that play in that layer (entry.layers, all if absent) and keep that
+         * relation (entry.relations, only apart if absent); failing that, one
+         * that plays in the layer. The choice is made once per layer and
+         * relation; a part keeps the idioms it already plays where they fit,
+         * so it changes idiom only where the texture asks.
          */
-        choose: (table, layer) => {
+        choose: (table, layer, relation) => {
             if (!idioms.has(table)) idioms.set(table, { r: rng.fork('idiom', idioms.size), by: new Map() });
             const { r, by } = idioms.get(table);
-            const key = layer ?? 'any';
+            const key = `${layer}.${relation}`;
             if (!by.has(key)) {
-                const fitting = Object.fromEntries(Object.entries(table).filter(([, entry]) => plays(entry, layer)));
+                const entries = Object.entries(table);
+                const fitting = [
+                    entries.filter(([, entry]) => plays(entry, layer) && keeps(entry, relation)),
+                    entries.filter(([, entry]) => plays(entry, layer)),
+                    entries,
+                ].find(list => list.length);
                 const kept = new Set(by.values());
                 const lean = name => song.style.lean(part.name, name) * (kept.has(name) ? 4 : 1);
-                by.set(key, r.fork(key).choose(Object.keys(fitting).length ? fitting : table, ctx, lean));
+                by.set(key, r.fork(key).choose(Object.fromEntries(fitting), ctx, lean));
             }
             return by.get(key);
         },

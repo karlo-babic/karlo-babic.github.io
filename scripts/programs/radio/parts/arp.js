@@ -61,7 +61,7 @@ export default {
                 const seq = order(octaves === 2 ? [...base, ...base.map(m => m + 12)] : base, perm);
                 for (let i = Math.ceil(reg.at / step); i * step < reg.at + reg.len; i++) {
                     const at = i * step;
-                    const accent = Number.isInteger(at) && frame.accent[(at - section.start) % frame.steps] >= 0.65;
+                    const accent = Number.isInteger(at) && frame.isBeat(at - section.start);
                     events.push({ at, len: step * gate, midi: seq[i % seq.length], vel: ctx.loudness(level) * (accent ? 1 : 0.8) });
                 }
             }

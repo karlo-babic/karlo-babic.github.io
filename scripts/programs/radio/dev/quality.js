@@ -3,9 +3,9 @@
  *
  * Measures from music theory and the psychology of music, each a number per
  * song, with the range music usually keeps to: melodies move mostly by
- * step and turn back after leaps, rhythms syncopate some but not all the
- * time, parts do not crowd one register or rub a semitone apart on the
- * beat, a song's energy rises to a peak and its sections differ where the
+ * step and turn back after leaps, rhythms are not syncopated all the time
+ * and keep to the groove where they lock to it, the low register stays
+ * clear and parts do not rub a semitone apart on the beat, a song's energy rises to a peak and its sections differ where the
  * material changes. The ranges are rules of thumb, not targets: a measure
  * outside its range marks a song worth listening to, not a fault.
  *
@@ -52,7 +52,7 @@ function isStep(song, a, b) {
 const moves = notes => notes.slice(1).map((n, i) => n.midi - notes[i].midi);
 
 const chordAt = (song, step) => song.chords.findLast(r => r.at <= step).chord;
-const strong = (song, step) => song.meter.accent[mod(step, song.meter.steps)] >= 0.8; // the downbeat and the middle of longer bars
+const strong = (song, step) => song.meter.isStrong(step);
 
 /** For each pulse of the song, the pitched notes sounding at it: [{ part, midi }]. */
 function pulses(song) {
@@ -167,7 +167,7 @@ const MEASURES = {
     rhythm: {
         /** Melody notes struck off the beat and held over the next stronger one (syncopations). */
         syncopation: {
-            range: [0.02, 0.45],
+            range: [0, 0.45],
             of: s => {
                 const { accent, steps } = s.meter;
                 const notes = melody(s);
@@ -180,7 +180,7 @@ const MEASURES = {
         },
         /** The groove's hits struck by the parts locked to it, in the bars they play locked (a locked bass plays with the kick). */
         'lock kept': {
-            range: [0.6, 1],
+            range: [0.5, 1],
             of: s => {
                 const { steps } = s.meter;
                 let hits = 0, struck = 0;
@@ -218,14 +218,6 @@ const MEASURES = {
                     return x.some((a, i) => x.some((b, j) => j > i && a.part !== b.part && [1, 11].includes(mod(a.midi - b.midi, 12)) && (off(a) || off(b))));
                 });
             },
-        },
-        /** Pulses where two parts other than the bass sound within a whole tone of each other: crowding one register. */
-        crowding: {
-            range: [0, 0.25],
-            of: (s, c) => share(c.pulses.filter(x => x.length >= 2), x => {
-                const upper = x.filter(n => n.part.role !== 'foundation');
-                return upper.some((a, i) => upper.some((b, j) => j > i && a.part !== b.part && Math.abs(a.midi - b.midi) >= 1 && Math.abs(a.midi - b.midi) <= 2));
-            }),
         },
         /** Pulses with notes sounding but none in the middle register (G3 to G5): a hole between bass and top. */
         hollow: {

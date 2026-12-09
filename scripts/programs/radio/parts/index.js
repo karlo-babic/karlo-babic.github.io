@@ -19,8 +19,9 @@
  * compose(ctx) returns { events, label?, sound? }: events in steps, { at, len, midi, vel, slide?, glide?, offset? }
  * (slide: the pitch to glide from, over glide seconds or the patch's; offset: seconds off the step)
  * or { at, drum, vel }; a label for the song summary; a sound kind replacing the default.
- * A part with several idioms keeps them in a table of { weight, layers?, ... } and picks one with
- * ctx.choose(table, layer) (so songs can lean on them, style.lean).
+ * A part with several idioms keeps them in a table of { weight, layers?, relations?, ... } and picks
+ * one with ctx.choose(table, layer, relation): one that plays in the section's layer and keeps its
+ * relation to the groove, as the song leans on it (style.lean).
  * Every part plays to the same texture plan (texture.js), so composition order does not matter
  * except where one part follows another's notes: catalog order is composition order, and later
  * parts read earlier ones through ctx.shared (the counter-melody follows the lead; it, riffs

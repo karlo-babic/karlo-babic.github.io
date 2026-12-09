@@ -42,10 +42,15 @@ function buildMeter(groups) {
         return (i - lastStrong) % 2 === 1;
     });
 
+    const weight = step => accent[((step % steps) + steps) % steps];
     return {
         name, groups, steps, starts, strong, accent, backbeats, halfBar, compound,
         odd: !uniform || n > 4,
         pulse: compound ? 6 : 4,
+        /** Whether a step starts a pulse (a beat). */
+        isBeat: step => weight(step) >= 0.65,
+        /** Whether a step starts a strong pulse: the downbeat, or the middle of a longer bar. A melody note there is heard as part of the harmony. */
+        isStrong: step => weight(step) >= 0.8,
     };
 }
 
