@@ -1,10 +1,11 @@
 /**
  * Bells: sparse, high chord tones that ring out (and catch the delay). Where
- * the lead is silent (intros, breaks, outros) they play the song's theme
- * instead, once a phrase: a foreshadowing, an echo.
+ * the lead is silent (intros, breaks, outros) they play a slow line recalling
+ * its figures instead (lines.js, from the lead's memory): a foreshadowing,
+ * an echo.
  */
 import { fold } from '../theory.js';
-import { realize } from '../melody.js';
+import { deriveLine, renderLine, recalling } from '../lines.js';
 
 export default {
     name: 'bells',
@@ -20,23 +21,21 @@ export default {
     layers: { slow: 1 },
 
     compose(ctx) {
-        const { rng, meter, song } = ctx;
+        const { rng, meter } = ctx;
         const [lo, hi] = ctx.register;
-        const { theme, lead = [] } = ctx.shared;
+        const { lead = [], memory } = ctx.shared;
         const density = rng.float(0.5, 2); // notes per bar
         const spots = [...Array(meter.steps).keys()].filter(p => meter.accent[p] >= 0.4);
         const leadIn = section => lead.some(e => e.at >= section.start && e.at < section.end);
         const events = [];
-        let quoted = false;
+        let echoed = false;
         for (const { section, level } of ctx.activeSections()) {
-            if (theme && !leadIn(section)) {
-                quoted = true;
-                const center = fold(theme.center + 12, lo, hi);
-                for (const { b, bar0 } of ctx.bars(section)) {
-                    if (b % song.phrase) continue;
-                    const notes = realize(theme.motif, bar0, ctx, { center, lo, hi, vel: 0.7 * ctx.loudness(level) });
-                    events.push(...notes.filter(n => n.at < section.end));
-                }
+            if (memory?.size && !leadIn(section)) {
+                echoed = true;
+                const line = ctx.memo('line', `${section.material}.${section.role}.${section.bars}`, r => deriveLine(r, ctx, section, {
+                    lo, hi, density: r.float(0.3, 0.6), legato: 1, echo: 6, lean: null, memory: recalling(memory), tally: new Map(),
+                }));
+                events.push(...renderLine(ctx, section, line, { lo, hi, vel: 0.7 * ctx.loudness(level) }));
                 continue;
             }
             for (const { b, bar0 } of ctx.bars(section)) {
@@ -50,6 +49,6 @@ export default {
                 }
             }
         }
-        return { events, label: `${Math.round(density * 10) / 10}/bar${quoted ? ' + theme' : ''}` };
+        return { events, label: `${Math.round(density * 10) / 10}/bar${echoed ? ' + echoes' : ''}` };
     },
 };

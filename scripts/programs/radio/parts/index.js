@@ -15,7 +15,7 @@
  *   lowEnd:        keeps its low frequencies (everything else is high-passed)
  *   calm, bias:    arrangement hints (plays in quiet sections; entry threshold shift)
  *   sitsOutBreaks: drops out of breakdowns
- *   echoes:        plays the theme in intros, breaks and outros that have no melody
+ *   echoes:        recalls the lead in intros, breaks and outros that have no melody
  * compose(ctx) returns { events, label?, sound? }: events in steps, { at, len, midi, vel, slide?, glide?, offset? }
  * (slide: the pitch to glide from, over glide seconds or the patch's; offset: seconds off the step)
  * or { at, drum, vel }; a label for the song summary; a sound kind replacing the default.
@@ -23,8 +23,8 @@
  * ctx.choose(table, layer) (so songs can lean on them, style.lean).
  * Every part plays to the same texture plan (texture.js), so composition order does not matter
  * except where one part follows another's notes: catalog order is composition order, and later
- * parts read earlier ones through ctx.shared (counter-melody follows the lead, bells and
- * counter-melody quote the lead's theme).
+ * parts read earlier ones through ctx.shared (the counter-melody follows the lead; it, riffs
+ * and bells recall the lead's figures from its memory).
  * Adding an instrument means adding a file here and listing it in CATALOG.
  */
 import { clamp } from '../theory.js';

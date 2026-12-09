@@ -264,7 +264,8 @@ export const LINE = {
 /**
  * The degrees of a section: the key's scale (as the section transposes it)
  * counted from the tonic nearest the middle of [lo, hi]. { pitch(deg) ->
- * MIDI, chordTone(deg, at), lo, hi (the degrees inside the register) }.
+ * MIDI, chordTone(deg, at), degreeOf(pc) (the degree nearest the tonic with
+ * that pitch class, or null), lo, hi (the degrees inside the register) }.
  */
 export function degrees(ctx, section, lo, hi) {
     const scale = transposePcs(ctx.song.key.scale.pcs, ctx.song.key.root + section.transpose);
@@ -273,35 +274,75 @@ export function degrees(ctx, section, lo, hi) {
     let dlo = 0, dhi = 0;
     while (pitch(dlo - 1) >= lo + 1) dlo--;
     while (pitch(dhi + 1) <= hi - 1) dhi++;
-    return { pitch, chordTone: (deg, at) => ctx.chordAt(at).pcs.includes(mod(pitch(deg), 12)), lo: dlo, hi: dhi };
+    const degreeOf = pc => [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6].find(deg => mod(pitch(deg), 12) === pc) ?? null;
+    return { pitch, chordTone: (deg, at) => ctx.chordAt(at).pcs.includes(mod(pitch(deg), 12)), degreeOf, lo: dlo, hi: dhi };
 }
 
-/** Steps per note at `density` notes per pulse, and the shortest note (steps). */
-const pace = (ctx, density) => ({ noteLen: ctx.meter.pulse / density, unit: ctx.minLen > 1 || density < 0.9 ? 2 : 1 });
-
 /**
- * A line for a section: { notes: [{ at (from the section's start), len,
- * deg }] }. opts: { lo, hi, density (notes per pulse), legato, echo (the
- * weight of echoing), lean (the groove, or null), memory, tally }. The best
- * of a few derivations, by a critic of leaps, runs, strong-beat dissonance
- * and density.
+ * A derivation of lines in `section`, timed from its start (every `at` is
+ * steps from there). opts: { lo, hi, density (notes per pulse), legato,
+ * echo (how much likelier recalling is than cutting anew), lean (the
+ * groove, or null), memory, tally, meter (the line's own bar, if not the
+ * song's: a cycle against it) }.
  */
-export function deriveLine(rng, ctx, section, { lo, hi, density, legato, echo, lean, memory, tally }) {
-    const { meter, song } = ctx;
+function derivation(rng, ctx, section, { lo, hi, density, legato, echo, lean, memory, tally, meter = ctx.meter }) {
     const space = degrees(ctx, section, lo, hi);
     const env = {
-        ...space, ...pace(ctx, density), meter, legato, echo, lean,
+        ...space, meter, legato, echo, lean,
+        chordTone: (deg, at) => space.chordTone(deg, section.start + at),
+        noteLen: meter.pulse / density,
+        unit: ctx.minLen > 1 || density < 0.9 ? 2 : 1,
         bar: meter.steps,
-        phrase: song.phrase * meter.steps,
+        phrase: ctx.song.phrase * meter.steps,
         strong: at => meter.accent[mod(at, meter.steps)] >= 0.65,
     };
-    const d = derive(LINE, { rng, lean: song.style.lean, env, memory, tally });
+    return { d: derive(LINE, { rng, lean: ctx.song.style.lean, env, memory, tally }), env };
+}
+
+/** The best of a few derivations of `len` steps, by the critic. */
+function bestOf(d, env, len, density, make) {
+    return d.best(6, make, notes => critic(notes, env, (len / env.meter.pulse) * density));
+}
+
+/**
+ * A line through a section: phrases from and back to the tonic. { notes:
+ * [{ at (from the section's start), len, deg }] }. opts as derivation's.
+ */
+export function deriveLine(rng, ctx, section, opts) {
+    const { d, env } = derivation(rng, ctx, section, opts);
     const len = section.end - section.start;
-    const notes = d.best(6, t => {
-        const head = t.expand('tone', { from: 0, to: 0, at: section.start, structural: true });
-        return t.expand('phrase', { at: section.start, len, head, goal: 0 });
-    }, notes => critic(notes, env, len / meter.pulse * density));
-    return { notes: notes.map(n => ({ ...n, at: n.at - section.start })) };
+    return {
+        notes: bestOf(d, env, len, opts.density, t => {
+            const head = t.expand('tone', { from: 0, to: 0, at: 0, structural: true });
+            return t.expand('phrase', { at: 0, len, head, goal: 0 });
+        }),
+    };
+}
+
+/**
+ * A figure to repeat (a riff, an ostinato): one span of `len` steps that
+ * leads back to its own first note, so it loops. It is derived over the
+ * chord at the section's start. opts as derivation's.
+ */
+export function deriveFigure(rng, ctx, section, len, opts) {
+    const { d, env } = derivation(rng, ctx, section, opts);
+    return {
+        len,
+        notes: bestOf(d, env, len, opts.density, t => {
+            const head = t.expand('tone', { from: 0, to: 0, at: 0, structural: true });
+            return t.expand('span', { at: 0, len, head, next: head, first: true });
+        }),
+    };
+}
+
+/** A copy of a part's memory, for another part to recall its figures (so the two imitate each other) without adding to it. */
+export const recalling = memory => new Map([...(memory ?? [])].map(([key, list]) => [key, list.slice()]));
+
+/** How many spans a derivation's tally shows recalled, against those cut anew: 0 .. 1. */
+export function recalledShare(tally) {
+    const count = alt => tally.get(`span.${alt}`) ?? 0;
+    const recalls = count('echo') + count('rhyme') + count('answer');
+    return recalls / Math.max(1, recalls + count('split'));
 }
 
 /**

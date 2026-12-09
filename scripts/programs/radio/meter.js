@@ -4,7 +4,8 @@
  *
  * Any grouping of 2s and 3s (in eighths) is a meter: 4/4, 6/8, 9/8,
  * 7/8 = 2+2+3 and 11/8 = 3+3+3+2 come from the same rule, and accents and
- * backbeats are derived from the grouping.
+ * backbeats are derived from the grouping. Also rhythms over a meter: cycles
+ * against it, Euclidean patterns, and weighted onsets.
  */
 
 /** A meter from its pulse groups in steps: [4, 4, 6] is 7/8 as 2+2+3. */
@@ -81,4 +82,30 @@ export function euclid(steps, pulses, rotate = 0) {
     const pattern = new Array(steps).fill(0);
     for (let i = 0; i < pulses; i++) pattern[Math.floor((i * steps) / pulses)] = 1;
     return pattern.map((_, i) => pattern[(i + rotate) % steps]);
+}
+
+/**
+ * Onsets over `bars` bars. density: notes per pulse. syncopation: 0 favours
+ * strong beats, 1 favours off-beats. grid: smallest spacing in steps. lean:
+ * a further weight per step (the groove, ctx.lean), or null.
+ */
+export function makeRhythm(rng, meter, bars, { density = 1, syncopation = 0.3, grid = 1, legato = 0.9, lean = null } = {}) {
+    const total = meter.steps * bars;
+    const slots = [];
+    for (let at = 0; at < total; at += grid) slots.push(at);
+    const weight = at => {
+        const a = meter.accent[at % meter.steps];
+        return ((1 - syncopation) * a + syncopation * (1.05 - a) * 0.7 + 0.05) * (lean ? lean(at) : 1);
+    };
+    const mean = slots.reduce((sum, at) => sum + weight(at), 0) / slots.length;
+    const perSlot = (density * meter.groups.length * bars) / slots.length;
+    let onsets = slots.filter(at => rng.chance(Math.min(0.95, (perSlot * weight(at)) / mean)));
+    if (onsets[0] !== 0 && rng.chance(1 - syncopation * 0.6)) onsets.unshift(0);
+    if (onsets.length < 2) {
+        onsets = [...new Set([0, ...onsets, meter.starts[Math.min(1, meter.starts.length - 1)]])].sort((a, b) => a - b);
+    }
+    return onsets.map((at, i) => {
+        const gap = (i + 1 < onsets.length ? onsets[i + 1] : total) - at;
+        return { at, len: Math.max(1, Math.min(gap, Math.round(gap * legato))) };
+    });
 }

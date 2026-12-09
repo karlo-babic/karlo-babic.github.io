@@ -7,11 +7,11 @@
  * recall earlier. A returning section repeats its line or, the less
  * loop-based the song, derives it again with recalling made likelier: a
  * development. Free sections (solos) recall less and leave the groove. The
- * opening bar of the material heard longest is shared as the song's theme
- * (ctx.shared.theme), which other parts quote.
+ * memory is shared (ctx.shared.memory), so other parts can recall the
+ * lead's figures: the counter-melody, riffs and bells imitate it.
  */
 import { clamp } from '../theory.js';
-import { deriveLine, renderLine, degrees } from '../lines.js';
+import { deriveLine, renderLine, recalledShare } from '../lines.js';
 
 /** Notes per pulse in each layer. */
 const DENSITY = { slow: [0.3, 0.8], mid: [0.8, 1.6], fast: [1.6, 2.6] };
@@ -60,24 +60,7 @@ export default {
         ctx.shared.lead = events;
         ctx.shared.memory = memory; // the lead's figures, for parts that imitate it
 
-        // The theme, for other parts to quote: the opening bar of the material heard longest, from its first note.
-        const heard = {};
-        for (const s of ctx.sections) heard[s.material] = (heard[s.material] ?? 0) + s.bars;
-        const main = ctx.sections.reduce((a, s) => (heard[s.material] > heard[a.material] ? s : a));
-        const { notes } = lineFor(main, ctx.part.layers[main.index] ?? 'mid', ctx.part.relations[main.index] ?? 'apart');
-        const opening = notes.filter(n => n.at < meter.steps);
-        if (opening.length >= 2) {
-            const first = opening[0];
-            ctx.shared.theme = {
-                motif: { bars: 1, notes: opening.map(n => ({ at: n.at, len: Math.min(n.len, meter.steps - n.at), deg: n.deg - first.deg, strong: meter.accent[n.at % meter.steps] >= 0.65 })) },
-                center: degrees(ctx, main, lo, hi).pitch(first.deg),
-            };
-        }
-
-        const count = alt => tally.get(alt) ?? 0;
-        const recalls = ['echo', 'rhyme', 'answer'].reduce((sum, alt) => sum + count(`span.${alt}`), 0);
-        const recalled = Math.round((100 * recalls) / Math.max(1, recalls + count('span.split')));
         const accent = [...tally].filter(([k]) => k.startsWith('divide.') && k !== 'divide.even').sort((a, b) => b[1] - a[1])[0]?.[0].slice(7);
-        return { events, label: [`recalled ${recalled}%`, accent].filter(Boolean).join(' ') };
+        return { events, label: [`recalled ${Math.round(100 * recalledShare(tally))}%`, accent].filter(Boolean).join(' ') };
     },
 };

@@ -11,7 +11,7 @@
  * approach (a note leading into the next chord's root).
  */
 import { mod, placeAbove, snap, scaleStep } from '../theory.js';
-import { makeRhythm } from '../melody.js';
+import { makeRhythm } from '../meter.js';
 
 const IDIOMS = {
     sustain: {

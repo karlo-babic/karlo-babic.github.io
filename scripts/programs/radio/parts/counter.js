@@ -7,7 +7,7 @@
  * figures: the two voices imitate each other.
  */
 import { scaleStep, snap, fold, mod } from '../theory.js';
-import { deriveLine, renderLine } from '../lines.js';
+import { deriveLine, renderLine, recalling } from '../lines.js';
 
 /**
  * Idioms: each writes the counter-melody for one section, write({ ctx, section,
@@ -71,7 +71,7 @@ const IDIOMS = {
             const free = n => { for (let t = Math.floor(n.at); t < n.at + Math.max(1, n.len); t++) if (busy.has(t)) return false; return true; };
             const line = ctx.memo('line', `${section.material}.${section.bars}`, r => deriveLine(r, ctx, section, {
                 lo, hi, density: r.float(0.8, 1.6), legato: r.float(0.5, 0.9), echo: 3, lean: null, tally: new Map(),
-                memory: new Map([...(ctx.shared.memory ?? [])].map(([key, list]) => [key, list.slice()])),
+                memory: recalling(ctx.shared.memory),
             }));
             return renderLine(ctx, section, line, { lo, hi, vel: ctx.loudness(level) }).filter(free);
         },

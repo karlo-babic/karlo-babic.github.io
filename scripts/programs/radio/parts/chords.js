@@ -4,7 +4,7 @@
  * the section's layer (texture.js), keeping one style where it can.
  */
 import { voiceChord } from '../theory.js';
-import { makeRhythm } from '../melody.js';
+import { makeRhythm } from '../meter.js';
 
 /** Comping styles: onsets(meter, r, layer, lean) -> where in the bar the chord is struck (steps), per material and layer. */
 const COMPING = {

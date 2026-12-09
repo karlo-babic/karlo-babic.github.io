@@ -6,7 +6,7 @@
  * appear in quiet sections. The noise is keyed by material and role, so
  * repeated sections keep the same instrumentation. Thinned sections (form.js
  * texture) then keep only some of the band; where no melody plays in them, a
- * part that echoes the theme comes in. No section is left empty.
+ * part that echoes the lead comes in. No section is left empty.
  */
 import { clamp } from './theory.js';
 
