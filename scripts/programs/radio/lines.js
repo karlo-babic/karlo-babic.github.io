@@ -36,6 +36,14 @@ import { derive } from './grammar.js';
 
 const sign = x => Math.sign(x) || 1;
 
+/**
+ * The metric weight from which a beat is strong: the downbeat, and the middle
+ * of longer bars (meter.js). A melody note there is heard as part of the
+ * harmony, so it is a chord tone or resolves to one; on the other pulses it
+ * may pass.
+ */
+const STRONG = 0.8;
+
 /** The degree nearest `deg` that is a chord tone at step `at`, searching outwards. */
 function chordToneNear(env, deg, at) {
     for (let k = 0; k < 7; k++) {
@@ -77,7 +85,7 @@ const DIVISIONS = {
 };
 
 /** Base weights of the divisions, before the groove and the song's lean. */
-const DIVIDE = { even: 1, triple: 0.25, dotted: 0.3, snap: 0.12, tresillo: 0.2, anticipate: 0.25 };
+const DIVIDE = { even: 1, triple: 0.25, dotted: 0.3, snap: 0.12, tresillo: 0.3, anticipate: 0.5 };
 
 /** Where each part of a division starts, relative to the span. */
 const starts = parts => parts.map((_, i) => parts.slice(0, i).reduce((s, p) => s + p, 0));
@@ -95,10 +103,10 @@ function grooveFit(parts, at, env) {
  */
 const TONES = {
     repeat:   { weight: 0.35, at: a => a.from },
-    step:     { weight: 1.2,  at: a => a.from + sign(a.to - a.from) },
+    step:     { weight: 2,    at: a => a.from + sign(a.to - a.from) },
     neighbor: { weight: 0.5,  at: a => a.from - sign(a.to - a.from) },
-    skip:     { weight: 0.5,  at: a => a.from + 2 * sign(a.to - a.from) },
-    chord:    { weight: 0.8,  at: (a, env) => chordToneFrom(env, a.from, sign(a.to - a.from), a.at) },
+    skip:     { weight: 0.4,  at: a => a.from + 2 * sign(a.to - a.from) },
+    chord:    { weight: 0.5,  at: (a, env) => chordToneFrom(env, a.from, sign(a.to - a.from), a.at) },
     leap:     { weight: 0.25, at: (a, env) => chordToneFrom(env, a.from + 2 * sign(a.to - a.from), sign(a.to - a.from), a.at) },
     arrive:   { weight: 0.4,  at: a => (a.to === a.from ? null : a.to) }, // where it is already, it would be a repeat
 };
@@ -294,7 +302,7 @@ function derivation(rng, ctx, section, { lo, hi, density, legato, echo, lean, me
         unit: ctx.minLen > 1 || density < 0.9 ? 2 : 1,
         bar: meter.steps,
         phrase: ctx.song.phrase * meter.steps,
-        strong: at => meter.accent[mod(at, meter.steps)] >= 0.65,
+        strong: at => meter.accent[mod(at, meter.steps)] >= STRONG,
     };
     return { d: derive(LINE, { rng, lean: ctx.song.style.lean, env, memory, tally }), env };
 }
@@ -365,13 +373,13 @@ export function recalledShare(tally) {
 /**
  * Higher for lines that sing: few wide or unresolved leaps, short runs of
  * one note and of two notes alternating, consonant strong beats, the
- * planned density.
+ * planned density, and onsets that keep to the groove as asked.
  */
 function critic(notes, env, wanted) {
     if (notes.length < 2) return -100;
     let bad = 0, run = 1, swing = 0, dissonant = 0;
     notes.forEach((n, i) => {
-        if (env.strong(n.at) && !env.chordTone(n.deg, n.at)) dissonant++;
+        if (env.strong(n.at) && !env.chordTone(n.deg, n.at) && !resolves(n, notes[i + 1], env.chordTone)) dissonant++;
         if (!i) return;
         const move = n.deg - notes[i - 1].deg;
         const before = i > 1 ? notes[i - 1].deg - notes[i - 2].deg : 0;
@@ -382,14 +390,23 @@ function critic(notes, env, wanted) {
         swing = move && i > 1 && n.deg === notes[i - 2].deg ? swing + 1 : 0;
         if (swing > 4) bad += 0.5;
     });
-    return -10 * bad / notes.length - 2 * dissonant / notes.length - 3 * Math.abs(Math.log(notes.length / wanted));
+    // With the groove (env.lean): onsets where it wants them, on its hits for a locked line, between them for an answering one.
+    const groove = env.lean ? notes.reduce((sum, n) => sum + Math.log(env.lean(n.at)), 0) / notes.length : 0;
+    return -10 * bad / notes.length - 2 * dissonant / notes.length - 3 * Math.abs(Math.log(notes.length / wanted)) + groove;
 }
 
 /**
+ * Whether a note off the chord resolves: the next note is a step away, on a
+ * chord tone (an appoggiatura, a suspension). chordTone(deg, at).
+ */
+const resolves = (n, next, chordTone) => !!next && Math.abs(next.deg - n.deg) === 1 && next.at - n.at <= 8 && chordTone(next.deg, next.at);
+
+/**
  * A line as events in `section`, on the chords sounding there. Accented
- * dissonance moves to a chord tone: a note on a strong beat that is not one,
- * or a note held a pulse or longer that rubs a semitone against one. Short
- * passing and neighbour notes stay, as they are what makes a line move.
+ * dissonance that does not resolve moves to a chord tone: a note on a strong
+ * beat that is not one, or a note held a pulse or longer that rubs a
+ * semitone against one. Appoggiaturas, and short passing and neighbour
+ * notes, stay, as they are what makes a line move.
  * Dynamics follow the line as players phrase it: strong beats and long
  * notes weigh more, and the line swells as it rises and eases as it falls.
  */
@@ -399,16 +416,18 @@ export function renderLine(ctx, section, line, { lo, hi, vel }) {
     const middle = (space.lo + space.hi) / 2, reach = Math.max(1, (space.hi - space.lo) / 2);
     const { meter } = ctx;
     const out = [];
-    for (const n of line.notes) {
+    const chordTone = (deg, at) => space.chordTone(deg, section.start + at);
+    line.notes.forEach((n, i) => {
         const at = section.start + n.at;
-        if (at >= section.end) continue;
+        if (at >= section.end) return;
         const chord = ctx.chordAt(at);
-        const strong = meter.accent[mod(at, meter.steps)] >= 0.65;
+        const strong = meter.accent[mod(at, meter.steps)] >= STRONG;
         let midi = pitch(n.deg);
         if (!chord.scale.includes(mod(midi, 12))) midi = snap(midi, chord.scale);
-        if ((strong && !chord.pcs.includes(mod(midi, 12))) || (n.len >= meter.pulse && clashes(midi, chord))) midi = snap(midi, chord.pcs);
+        const resolved = resolves(n, line.notes[i + 1], chordTone);
+        if ((strong && !resolved && !chord.pcs.includes(mod(midi, 12))) || (n.len >= meter.pulse && !resolved && clashes(midi, chord))) midi = snap(midi, chord.pcs);
         const weight = (strong ? 1 : 0.82) * (n.len >= meter.pulse ? 1.05 : 1) * (1 + 0.12 * (n.deg - middle) / reach);
         out.push({ at, len: Math.min(n.len, section.end - at), midi, vel: vel * weight });
-    }
+    });
     return out;
 }

@@ -33,11 +33,26 @@ function melody(song) {
     return notesOf(part).filter((n, i, all) => i === 0 || n.at !== all[i - 1].at);
 }
 
+/**
+ * Whether two notes are a step apart: neighbours in the key's scale (as the
+ * section transposes it), so a minor third across a gap of a pentatonic
+ * scale is a step, or a semitone or tone between notes outside it.
+ */
+function isStep(song, a, b) {
+    const d = Math.abs(b.midi - a.midi);
+    if (d <= 2) return true;
+    if (d > 3) return false;
+    const section = song.sections.find(x => a.at < x.end);
+    const scale = song.key.pcs.map(pc => mod(pc + section.transpose, 12));
+    const low = Math.min(a.midi, b.midi);
+    return [1, 2].every(k => !scale.includes(mod(low + k, 12)));
+}
+
 /** Moves between consecutive notes, in semitones (signed). */
 const moves = notes => notes.slice(1).map((n, i) => n.midi - notes[i].midi);
 
 const chordAt = (song, step) => song.chords.findLast(r => r.at <= step).chord;
-const strong = (song, step) => song.meter.accent[mod(step, song.meter.steps)] >= 0.65;
+const strong = (song, step) => song.meter.accent[mod(step, song.meter.steps)] >= 0.8; // the downbeat and the middle of longer bars
 
 /** For each pulse of the song, the pitched notes sounding at it: [{ part, midi }]. */
 function pulses(song) {
@@ -97,8 +112,15 @@ function sectionSound(song, section) {
  */
 const MEASURES = {
     melody: {
-        /** Moves of one or two semitones, among the moves that change the note. */
-        steps: { range: [0.45, 0.9], of: s => share(moves(melody(s)).filter(m => m), m => Math.abs(m) <= 2) },
+        /** Moves to a neighbouring note of the scale, among the moves that change the note. */
+        steps: {
+            range: [0.45, 0.9],
+            of: s => {
+                const notes = melody(s);
+                const pairs = notes.slice(1).map((n, i) => [notes[i], n]).filter(([a, b]) => a.midi !== b.midi);
+                return share(pairs, ([a, b]) => isStep(s, a, b));
+            },
+        },
         /** Leaps of a fourth or more followed by a move back the other way. */
         'leaps recovered': {
             range: [0.5, 1],
@@ -156,32 +178,45 @@ const MEASURES = {
                 });
             },
         },
-        /** Onsets of parts locked to the groove that fall on its hits. */
+        /** The groove's hits struck by the parts locked to it, in the bars they play locked (a locked bass plays with the kick). */
         'lock kept': {
             range: [0.6, 1],
             of: s => {
-                const hits = new Set(s.groove.hits);
-                const onsets = s.parts.flatMap(p => notesOf(p).filter(n => {
-                    const section = s.sections.find(x => n.at < x.end);
-                    return p.relations[section.index] === 'lock';
-                }));
-                return onsets.length >= 16 ? share(onsets, n => hits.has(mod(n.at, s.meter.steps))) : null;
+                const { steps } = s.meter;
+                let hits = 0, struck = 0;
+                for (const part of s.parts) {
+                    const onsets = new Set(notesOf(part).map(n => n.at));
+                    for (const section of s.sections.filter(x => part.relations[x.index] === 'lock' && part.levels[x.index] > 0)) {
+                        for (let bar = section.start; bar < section.end; bar += steps) {
+                            if (![...onsets].some(at => at >= bar && at < bar + steps)) continue;
+                            for (const h of s.groove.hits) { hits++; if (onsets.has(bar + h)) struck++; }
+                        }
+                    }
+                }
+                return hits >= 16 ? struck / hits : null;
             },
         },
     },
 
     texture: {
-        /** Pulses where two parts sound different notes below C3: mud. */
+        /** Pulses where two notes below C3 sound a third or closer apart (octaves and fifths are clear there): mud. */
         mud: {
             range: [0, 0.15],
-            of: (s, c) => share(c.pulses.filter(x => x.length), x => new Set(x.filter(n => n.midi < 48).map(n => n.midi)).size >= 2),
+            of: (s, c) => share(c.pulses.filter(x => x.length), x => {
+                const low = x.filter(n => n.midi < 48);
+                return low.some(a => low.some(b => Math.min(mod(a.midi - b.midi, 12), mod(b.midi - a.midi, 12)) % 12 >= 1 && Math.min(mod(a.midi - b.midi, 12), mod(b.midi - a.midi, 12)) <= 4));
+            }),
         },
-        /** Strong beats where two parts sound a semitone (or a seventh or ninth) apart. */
+        /** Strong beats where two parts sound a semitone (or a seventh or ninth) apart, one of them off the chord. */
         clashes: {
             range: [0, 0.1],
             of: (s, c) => {
-                const beats = c.pulses.filter((x, i) => x.length >= 2 && strong(s, i * s.meter.pulse));
-                return share(beats, x => x.some((a, i) => x.some((b, j) => j > i && a.part !== b.part && [1, 11].includes(mod(a.midi - b.midi, 12)))));
+                const beats = c.pulses.map((x, i) => ({ x, at: i * s.meter.pulse })).filter(({ x, at }) => x.length >= 2 && strong(s, at));
+                return share(beats, ({ x, at }) => {
+                    const pcs = chordAt(s, at).pcs;
+                    const off = n => !pcs.includes(mod(n.midi, 12));
+                    return x.some((a, i) => x.some((b, j) => j > i && a.part !== b.part && [1, 11].includes(mod(a.midi - b.midi, 12)) && (off(a) || off(b))));
+                });
             },
         },
         /** Pulses where two parts other than the bass sound within a whole tone of each other: crowding one register. */

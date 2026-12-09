@@ -1,7 +1,8 @@
 /**
  * Drone: a deep, slowly breathing sustained tone under the music. It favours
  * calm sections (intros, breaks, quiet songs) and either holds the tonic as a
- * pedal or follows the bass note when it changes.
+ * pedal or follows the bass note when it changes. Under a bass part it
+ * follows: a pedal against a moving bass is mud in that register.
  */
 import { mod, placeAbove } from '../theory.js';
 
@@ -23,7 +24,7 @@ export default {
 
     compose(ctx) {
         const { rng, song, meter } = ctx;
-        const follow = rng.chance(0.5);
+        const follow = song.parts.some(p => p.name === 'bass') || rng.chance(0.5);
         const fifth = rng.chance(0.35);
         const low = ctx.register[0] + rng.int(0, 6);
         const maxLen = meter.steps * 16;

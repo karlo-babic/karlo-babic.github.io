@@ -3,7 +3,7 @@
  * periods are unrelated to one another and to the bar, so the voices drift
  * in and out of phase and the texture never quite repeats, as with tape
  * loops of different lengths. Each repeat takes the nearest tone of the
- * chord sounding then.
+ * chord sounding then, and ends where that chord does.
  */
 import { fold, snap } from '../theory.js';
 
@@ -36,8 +36,10 @@ export default {
                 const section = ctx.sections.find(s => at < s.end);
                 const level = levels.get(section);
                 if (!level) continue;
-                const midi = fold(snap(pitch, ctx.chordAt(Math.floor(at)).pcs), lo, hi);
-                events.push({ at, len: period * hold, midi, vel: ctx.loudness(level) * 0.8 });
+                const [region] = ctx.regionsIn(Math.floor(at), Math.floor(at) + 1);
+                const len = Math.min(period * hold, region.at + region.len - at);
+                if (len < 1) continue;
+                events.push({ at, len, midi: fold(snap(pitch, region.chord.pcs), lo, hi), vel: ctx.loudness(level) * 0.8 });
             }
         }
         events.sort((a, b) => a.at - b.at);
