@@ -1,9 +1,9 @@
 /* css/layout.css - High-level page structure.
 
    Two layouts, switching at 800px:
-   - wide:   [section links] [console] [help]   console centred on the page, links and help
-             hugging it; the help hides itself when its column gets too narrow.
-   - narrow: links in one horizontally swipeable row, console below, no help. */
+   - wide:   [section links] [console] [help]   console centred on the page, links (right-aligned)
+             and help hugging it; the help hides itself when its column gets too narrow.
+   - narrow: the same links in one horizontally swipeable row, console below, no help. */
 
 /* --- Visibility by layout --- */
 @media (max-width: 799px) { .wide-only   { display: none !important; } }
@@ -50,9 +50,10 @@
 }
 
 @media (max-width: 799px) {
-    /* One row of pills, swiped sideways; fades out at the edges to hint at more. */
+    /* One row of smaller links, swiped sideways; fades out at the edges to hint at more. */
     .section-nav {
         justify-self: stretch;
+        gap: 1.6em;
         overflow-x: auto;
         scroll-snap-type: x proximity;
         scrollbar-width: none;
@@ -71,11 +72,8 @@
     .section-title {
         flex: none;
         scroll-snap-align: center;
-        font-size: 1em;
         white-space: nowrap;
-        border: 1px solid rgba(80, 192, 240, 0.4);
-        border-radius: 999px;
-        padding: 0.25em 0.9em;
+        font-size: 1.1em;
     }
 }
 
@@ -98,7 +96,7 @@
     .section-nav {
         justify-self: end;
         flex-direction: column;
-        align-items: flex-start;
+        align-items: flex-end;
         gap: 1em;
     }
 

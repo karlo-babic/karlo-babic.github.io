@@ -45,7 +45,8 @@ document.addEventListener('DOMContentLoaded', () => {
     
     // Start the console with the program in the URL (?run=...), else resume the last session
     // (if recent), else the default program. The help panel must listen before the first load.
-    ConsoleHelp.init(document.getElementById('console-help'));
+    // `read` shows the section links' texts, where its own help would only distract.
+    ConsoleHelp.init(document.getElementById('console-help'), { skip: ['read'] });
 
     const DAY_MS = 24 * 60 * 60 * 1000;
     const fromUrl = Console.parseUrl(new URLSearchParams(window.location.search), 'run');
