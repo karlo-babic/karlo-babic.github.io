@@ -63,6 +63,13 @@ export const Keyboard = {
 
 export const AppEvents = EventBus;
 
+// UI scale: the root font size relative to the 16px design size (see css/base.css).
+// Multiply design-pixel sizes by it to match the CSS.
+let cachedUiScale = null;
+window.addEventListener('resize', () => { cachedUiScale = null; });
+export const uiScale = () =>
+    cachedUiScale ??= parseFloat(getComputedStyle(document.documentElement).fontSize) / 16;
+
 // Primary input is a finger: avoid things like auto-focusing inputs, which pop up the keyboard.
 export const isTouchDevice = () => window.matchMedia('(pointer: coarse)').matches;
 

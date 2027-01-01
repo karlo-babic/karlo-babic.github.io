@@ -802,7 +802,7 @@ class BonsaiProgram {
         const overlay = document.createElement('div');
         overlay.style.cssText = [
             'position:absolute', 'top:0', 'left:0', 'right:0',
-            'padding:14px 18px', 'background:rgba(0,0,0,0.82)',
+            'padding:0.875rem 1.125rem', 'background:rgba(0,0,0,0.82)',
             'font-family:monospace', 'font-size:0.8rem', 'line-height:1.7',
             'color:#888', 'z-index:10', 'border-bottom:1px solid #222',
         ].join(';');
@@ -810,9 +810,9 @@ class BonsaiProgram {
             '<div>Your tree grows even while you\'re away.</div>' +
             '<div>Click or tap any branch to prune it.</div>' +
             '<div>Click or tap the pot to start over.</div>' +
-            '<div style="margin-top:10px;">' +
+            '<div style="margin-top:0.625rem;">' +
             '<button style="background:none;border:1px solid #50c0f0;color:#50c0f0;' +
-            'padding:3px 14px;font-family:monospace;cursor:pointer;font-size:0.8rem;">ok</button>' +
+            'padding:0.2rem 0.875rem;font-family:monospace;cursor:pointer;font-size:0.8rem;">ok</button>' +
             '</div>';
         overlay.querySelector('button').addEventListener('click', () => overlay.remove());
         el.appendChild(overlay);

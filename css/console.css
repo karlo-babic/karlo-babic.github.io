@@ -8,10 +8,10 @@
 
 #console-window {
     width: 95%;
-    max-width: 450px;
+    max-width: var(--console-width);
     margin: 0;
     background-color: transparent;
-    box-shadow: 0 0 15px rgba(0,0,0,0.5);
+    box-shadow: var(--panel-shadow);
     display: flex;
     flex-direction: column;
     transition: all 0.15s ease-out;
@@ -61,7 +61,7 @@
 
 .console-input:focus {
     border-color: var(--accent-color);
-    box-shadow: 0 0 5px var(--glow-color);
+    box-shadow: 0 0 0.3rem var(--glow-color);
 }
 
 .console-btn {
@@ -75,7 +75,7 @@
     font-size: 0.8rem;
     cursor: pointer;
     transition: background-color 0.2s, border-color 0.2s;
-    padding: 4px;
+    padding: 0.25rem;
     line-height: normal;
     box-sizing: border-box;
 }
@@ -104,11 +104,11 @@
 }
 
 .dropdown-btn {
-    min-width: 120px;
+    min-width: 7.5rem;
     text-align: left;
     justify-content: flex-start; /* Overrides center alignment from .console-btn */
-    padding-left: 6px;
-    padding-right: 20px;
+    padding-left: 0.375rem;
+    padding-right: 1.25rem;
 }
 
 .dropdown-btn::after {
@@ -123,12 +123,12 @@
     display: none;
     position: absolute;
     background-color: #222222d6;
-    min-width: 118px;
-    box-shadow: 0px 8px 16px 0px rgba(0,0,0,0.2);
+    min-width: 7.375rem;
+    box-shadow: 0 0.5rem 1rem rgba(0,0,0,0.2);
     z-index: 10;
     bottom: 100%;
     border: 1px solid #444;
-    max-height: 250px;
+    max-height: 15.5rem;
     overflow-y: auto;
     scrollbar-width: none; 
     -ms-overflow-style: none;
@@ -140,7 +140,7 @@
 
 .dropdown-content a {
     color: #ccc;
-    padding: 4px 4px;
+    padding: 0.25rem;
     text-decoration: none;
     display: block;
     font-family: monospace;
@@ -153,7 +153,7 @@
 
 .dropdown-category-label {
     display: block;
-    padding: 5px 4px 2px;
+    padding: 0.3rem 0.25rem 0.125rem;
     font-family: monospace;
     font-size: 0.6rem;
     color: #555;
@@ -165,7 +165,7 @@
 
 .dropdown-content .dropdown-category-label:first-child {
     border-top: none;
-    padding-top: 3px;
+    padding-top: 0.2rem;
 }
 
 .show {

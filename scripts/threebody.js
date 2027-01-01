@@ -1,9 +1,10 @@
-import { AppEvents, getScreenSize } from './utils.js';
+import { AppEvents, getScreenSize, uiScale } from './utils.js';
 
 const NUM_BODIES = 4;
 const G = 10;
 const SIM_SPEED = 1;
 const MAX_FORCE = 10000;
+const DOTS_ROW = 11 / 12; // height of the dots in imgs/dots.png, as a fraction of the image height
 
 class Threebody {
     running = false;
@@ -24,13 +25,17 @@ class Threebody {
     isSlingshotting = false;
     SLINGSHOT_THRESHOLD = 171;
 
-// We pass the container element itself, not its absolute position
+    // Positions are in design pixels (unscaled), relative to the container;
+    // they are multiplied by uiScale() only for display and screen bounds.
     constructor(containerElement) {
         this.container = containerElement;
-        
-        // Configurable spawn offset (set to center-bottom of the container)
-        const offsetX = this.container.offsetWidth / 2;
-        const offsetY = this.container.offsetHeight / 2 - 5;
+    }
+
+    // Places the bodies on the dots of the resting image, measured as it is now.
+    spawn() {
+        const scale = uiScale();
+        const offsetX = this.container.offsetWidth / 2 / scale;
+        const offsetY = this.container.offsetHeight * DOTS_ROW / scale;
 
         // Apply base offset to all bodies
         for (let i = 0; i < NUM_BODIES; i++) {
@@ -117,11 +122,12 @@ class Threebody {
         body.position.x += body.velocity.x * deltaTime * SIM_SPEED;
         body.position.y += body.velocity.y * deltaTime * SIM_SPEED;
         
-        // Transform the window's absolute boundaries into local relative boundaries
-        const minX = -this.currentRect.left + 5;
-        const maxX = screenSize.width - this.currentRect.left - 10;
-        const minY = -this.currentRect.top;
-        const maxY = screenSize.height - this.currentRect.top - 30;
+        // Window borders in the container's local design pixels
+        const scale = uiScale();
+        const minX = -this.currentRect.left / scale + 5;
+        const maxX = (screenSize.width - this.currentRect.left) / scale - 10;
+        const minY = -this.currentRect.top / scale;
+        const maxY = (screenSize.height - this.currentRect.top) / scale - 30;
 
         // Collide with dynamic window borders
         if      (body.position.x < minX) body.velocity.x = +Math.abs(body.velocity.x*0.9);
@@ -132,9 +138,10 @@ class Threebody {
     }
     
     _display() {
+        const scale = uiScale();
         for (let i=0; i<NUM_BODIES; i++) {
-            bodyElements[i].style.left = this.bodies[i].position.x + 'px';
-            bodyElements[i].style.top  = this.bodies[i].position.y + 'px';
+            bodyElements[i].style.left = this.bodies[i].position.x * scale + 'px';
+            bodyElements[i].style.top  = this.bodies[i].position.y * scale + 'px';
         }
 	}
 }
@@ -148,7 +155,7 @@ function transformToGoodreads() {
 
     body0.innerHTML = `
         <a href="${goodreadsUrl}" target="_blank" title="My Goodreads Profile">
-            <img src="imgs/goodreads.png" width="8">
+            <img src="imgs/goodreads.png" class="goodreads">
         </a>
     `;
 
@@ -170,11 +177,11 @@ export let threebody = new Threebody(threebodyElement);
 export function threebodyInit() {
     if (threebody.running) return;
     
-    threebodyElement.innerHTML  = `<img src="imgs/dots.png" width="35" style="visibility: hidden;">`
-    threebodyElement.innerHTML += `<div id="body0" style="position:absolute;"><img src="imgs/dot_blue.png" width="2" class="glow-particle"></div>`;
-    threebodyElement.innerHTML += `<div id="body1" style="position:absolute;"><img src="imgs/dot.png" width="3" class="glow-particle"></div>`;
-    threebodyElement.innerHTML += `<div id="body2" style="position:absolute;"><img src="imgs/dot.png" width="3" class="glow-particle"></div>`;
-    threebodyElement.innerHTML += `<div id="body3" style="position:absolute;"><img src="imgs/dot.png" width="3" class="glow-particle"></div>`;
+    threebodyElement.innerHTML  = `<img src="imgs/dots.png" class="threebody-frame" style="visibility: hidden;">`
+    threebodyElement.innerHTML += `<div id="body0" class="threebody-body planet"><img src="imgs/dot_blue.png" class="glow-particle"></div>`;
+    threebodyElement.innerHTML += `<div id="body1" class="threebody-body"><img src="imgs/dot.png" class="glow-particle"></div>`;
+    threebodyElement.innerHTML += `<div id="body2" class="threebody-body"><img src="imgs/dot.png" class="glow-particle"></div>`;
+    threebodyElement.innerHTML += `<div id="body3" class="threebody-body"><img src="imgs/dot.png" class="glow-particle"></div>`;
     bodyElements = [
         document.getElementById("body0"),
         document.getElementById("body1"),
@@ -190,6 +197,7 @@ export function threebodyInit() {
         }
     });
 
+    threebody.spawn();
     threebody.running = true;
 }
 

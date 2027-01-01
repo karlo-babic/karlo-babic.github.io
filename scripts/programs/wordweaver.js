@@ -146,22 +146,22 @@ const WordWeaver = {
         const wrapper = document.createElement('div');
         wrapper.style.margin = 'auto';
         wrapper.style.textAlign = 'center';
-        wrapper.style.padding = '0px';
+        wrapper.style.padding = '0';
 
         const title = document.createElement('h2');
         title.textContent = 'WordWeaver';
-        title.style.letterSpacing = '2px';
+        title.style.letterSpacing = '0.1em';
         title.style.color = '#4CAF50';
 
         const desc = document.createElement('div');
         desc.style.color = '#888';
         desc.style.fontSize = '0.6rem';
         desc.style.lineHeight = '1.3';
-        desc.style.maxWidth = '650px';
-        desc.style.margin = '0 auto 0px auto';
+        desc.style.maxWidth = '40rem';
+        desc.style.margin = '0 auto';
         desc.style.textAlign = 'left';
-        desc.style.padding = '5px';
-        desc.innerHTML = `<ul style="padding-left: 5px; margin-bottom: 0; margin-top: 0;">
+        desc.style.padding = '0.3rem';
+        desc.innerHTML = `<ul style="padding-left: 0.3rem; margin-bottom: 0; margin-top: 0;">
                 <li>Traverse the latent space by typing words to build a sentence.</li>
                 <li>Your goal is to organically reach the <span style="color:#FFC107; font-weight:bold;">TARGET SEQUENCE</span> at the end of your path.</li>
                 <li>You are restricted to typing the top predicted grammatical candidates shown in brackets at the bottom.</li>
@@ -172,19 +172,19 @@ const WordWeaver = {
         const inputGroup = document.createElement('div');
         inputGroup.style.display = 'flex';
         inputGroup.style.justifyContent = 'center';
-        inputGroup.style.gap = '10px';
+        inputGroup.style.gap = '0.625rem';
         inputGroup.style.flexWrap = 'wrap';
         
         const seedInput = document.createElement('input');
         seedInput.type = 'text';
         seedInput.placeholder = 'Seed (blank for random)';
         seedInput.value = this.currentSeedStr;
-        seedInput.style.padding = '10px';
+        seedInput.style.padding = '0.625rem';
         seedInput.style.background = '#222';
         seedInput.style.border = '1px solid #444';
         seedInput.style.color = '#eee';
         seedInput.style.fontFamily = 'monospace';
-        seedInput.style.width = '220px';
+        seedInput.style.width = '13.75rem';
         this.ui.seedInput = seedInput;
 
         const stepsLabel = document.createElement('div');
@@ -192,12 +192,12 @@ const WordWeaver = {
         stepsLabel.style.alignItems = 'center';
         stepsLabel.style.background = '#222';
         stepsLabel.style.border = '1px solid #444';
-        stepsLabel.style.padding = '0 10px';
+        stepsLabel.style.padding = '0 0.625rem';
         stepsLabel.style.color = '#888';
 
         const stepsText = document.createElement('span');
         stepsText.textContent = 'STEPS:';
-        stepsText.style.marginRight = '5px';
+        stepsText.style.marginRight = '0.3rem';
         stepsText.style.fontFamily = 'monospace';
 
         const walkStepsInput = document.createElement('input');
@@ -208,7 +208,7 @@ const WordWeaver = {
         walkStepsInput.style.border = 'none';
         walkStepsInput.style.color = '#eee';
         walkStepsInput.style.fontFamily = 'monospace';
-        walkStepsInput.style.width = '50px';
+        walkStepsInput.style.width = '3.125rem';
         walkStepsInput.style.outline = 'none';
         this.ui.walkStepsInput = walkStepsInput;
 
@@ -217,7 +217,7 @@ const WordWeaver = {
 
         const startBtn = document.createElement('button');
         startBtn.textContent = 'INITIALIZE';
-        startBtn.style.padding = '10px 20px';
+        startBtn.style.padding = '0.625rem 1.25rem';
         startBtn.style.background = '#4CAF50';
         startBtn.style.border = 'none';
         startBtn.style.color = '#000';
@@ -336,7 +336,7 @@ const WordWeaver = {
         this.container.innerHTML = '';
         
         const header = document.createElement('div');
-        header.style.padding = '10px 10px 10px 10px';
+        header.style.padding = '0.625rem';
         header.style.borderBottom = '1px solid #333';
         header.style.backgroundColor = '#1a1a1a';
         
@@ -345,7 +345,7 @@ const WordWeaver = {
         
         const goalStrEl = document.createElement('div');
         goalStrEl.style.fontSize = '0.9rem';
-        goalStrEl.style.marginTop = '10px';
+        goalStrEl.style.marginTop = '0.625rem';
         const goalWords = this.goalSeq.map(id => this.data.v[id]).join(' ');
         goalStrEl.innerHTML = `TARGET SEQUENCE: <span style="color:#FFC107; font-weight:bold;">${goalWords}</span>`;
         
@@ -354,7 +354,7 @@ const WordWeaver = {
 
         this.ui.screenEl = document.createElement('div');
         this.ui.screenEl.style.flex = '1';
-        this.ui.screenEl.style.padding = '20px';
+        this.ui.screenEl.style.padding = '1.25rem';
         this.ui.screenEl.style.overflowY = 'auto';
         this.ui.screenEl.style.whiteSpace = 'pre-wrap';
         this.ui.screenEl.style.wordBreak = 'break-word';
@@ -380,7 +380,7 @@ const WordWeaver = {
         
         this.ui.dropdown = document.createElement('div');
         this.ui.dropdown.style.color = '#666';
-        this.ui.dropdown.style.marginTop = '12px';
+        this.ui.dropdown.style.marginTop = '0.75rem';
         this.ui.dropdown.style.minHeight = '1.2em';
         this.ui.dropdown.style.cursor = 'pointer';
 

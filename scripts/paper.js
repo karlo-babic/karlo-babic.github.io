@@ -273,7 +273,7 @@ function spawnPlayerTwo() {
 
     const p2Element = document.createElement("img");
     p2Element.src = "imgs/paper.png";
-    p2Element.width = 30;
+    p2Element.className = 'paper-sprite';
     p2Element.title = "Player 2";
     p2Element.style.filter = "sepia(1) saturate(5) hue-rotate(-50deg)"; // Red tint
     document.body.appendChild(p2Element);

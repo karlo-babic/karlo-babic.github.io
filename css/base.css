@@ -1,6 +1,13 @@
-/* css/base.css - Foundational styles and typography */
+/* css/base.css - Foundational styles and typography
+
+   Units: sizes are in rem (em where relative to the element's own text), so the whole UI
+   follows the root font size below. px only for hairline borders and viewport breakpoints.
+   JS uses the same scale through uiScale() in scripts/utils.js. */
 
 html {
+    /* UI scale: 100% up to ~1600x900, 150% at 2560x1440, at most 200% (3840x2160).
+       The tighter of viewport width and height decides. */
+    font-size: clamp(100%, 0.167rem + min(0.833vw, 1.481vh), 200%);
     background-color: rgb(20, 20, 25);
 }
 
@@ -21,18 +28,18 @@ canvas {
 
 /* --- Base Typography --- */
 .h1 {
-    font-size: 30px;
+    font-size: 1.875rem;
     text-align: center;
 }
 
 .h2 {
-    font-size: 22px;
+    font-size: 1.375rem;
     text-decoration: none;
     justify-content: center;
 }
 
 .p1 {
-    font-size: 18px;
+    font-size: 1.125rem;
     line-height: 1.6;
     text-align: left;
 }

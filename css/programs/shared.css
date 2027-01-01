@@ -19,12 +19,12 @@
 /* --- Key/value row layout --- */
 .console-row {
     display: flex;
-    margin-bottom: 2px;
+    margin-bottom: 0.125rem;
 }
 
 .console-key {
     color: #888;
-    min-width: 140px;
+    min-width: 8.75rem;
     flex-shrink: 0;
 }
 

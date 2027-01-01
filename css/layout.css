@@ -35,7 +35,7 @@
     display: flex;
     align-items: center;
     gap: 0.1em;
-    font-size: 1.4em;
+    font-size: 1.25em;
     cursor: default;
     user-select: none;
 }
@@ -46,7 +46,7 @@
 }
 
 .section-link:hover {
-    text-shadow: 0 0 20px rgba(255, 255, 255, 5);
+    text-shadow: 0 0 1.25rem rgba(255, 255, 255, 5);
 }
 
 @media (max-width: 799px) {
@@ -83,7 +83,7 @@
         /* Equal flexible side columns keep the console centred; the links' column never
            shrinks below its content, the help column gives way first. The second row
            takes any extra height of the links, so the first row is exactly console-tall. */
-        grid-template-columns: minmax(max-content, 1fr) 450px minmax(0, 1fr);
+        grid-template-columns: minmax(max-content, 1fr) var(--console-width) minmax(0, 1fr);
         grid-template-rows: auto 1fr;
         grid-template-areas:
             "nav console help"
@@ -116,7 +116,7 @@
     }
 
     #console-help {
-        box-shadow: 0 0 15px rgba(0, 0, 0, 0.5);
+        box-shadow: var(--panel-shadow);
     }
 
     @container (width < 14rem) {
@@ -127,8 +127,8 @@
 /* --- Quote --- */
 #quote-container {
     min-width: 95vw;
-    max-width: 550px;
-    font-size: 12px;
+    max-width: 34.375rem;
+    font-size: 0.75rem;
     color: rgb(87, 84, 87);
     text-align: center;
 }

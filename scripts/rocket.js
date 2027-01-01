@@ -1,4 +1,4 @@
-import { Keyboard, Mouse, AppEvents, getScreenSize, normalizeRadians, toggleDisplay } from './utils.js';
+import { Keyboard, Mouse, AppEvents, getScreenSize, normalizeRadians, toggleDisplay, uiScale } from './utils.js';
 
 // Preload images to ensure they are cached before the animation begins
 const PRELOAD_ASSETS = ["imgs/rocket_off.png", "imgs/rocket_on.png", "imgs/smoke.png"];
@@ -14,7 +14,6 @@ const MAX_ANGULAR_SPEED = 0.5;
 const GRAVITY_ACC = 6.81;
 const MAX_IDLE_TIME = 1.6;
 const ANGULAR_SENSITIVITY = 0.9;
-const SHIP_SIZE = 12;
 
 class Rocket {
     active = false;
@@ -144,8 +143,8 @@ class Rocket {
         
         if (this.active) {
             this.docElement.style.transform = `rotate(${this.rotation}rad)`;
-            this.docElement.style.left = this.position.x - SHIP_SIZE / 2 + 'px';
-            this.docElement.style.top = this.position.y - SHIP_SIZE / 2 + 'px';
+            this.docElement.style.left = this.position.x - this.docElement.offsetWidth / 2 + 'px';
+            this.docElement.style.top = this.position.y - this.docElement.offsetHeight / 2 + 'px';
         } else {
             this.docElement.style.transform = '';
             this.docElement.style.left = '';
@@ -170,7 +169,7 @@ class Rocket {
 
 export const Smoke = {
 	lifetime: 3,
-	particles: [ { position: { x: 0, y: 0 }, velocity: { x: 0, y: 0 }, lifetime: 0, size: 6 } ],
+	particles: [ { position: { x: 0, y: 0 }, velocity: { x: 0, y: 0 }, lifetime: 0 } ],
 	docElement: null,
 	particleDocElements: [],
 	propulsionReaction: false,
@@ -179,7 +178,7 @@ export const Smoke = {
 		this.docElement = docElement;
 		this.docElement.innerHTML = ""
 		for (let i = 0; i < this.particles.length; i++) {
-			this.docElement.innerHTML += `<div id="smoke${i}" style="position:absolute;"><img src="imgs/smoke.png" width="${this.particles[i].size}" class="glow-particle" style="visibility:hidden;"></div>`;
+			this.docElement.innerHTML += `<div id="smoke${i}" class="smoke-particle"><img src="imgs/smoke.png" class="glow-particle" style="visibility:hidden;"></div>`;
 			this.particleDocElements.push(document.getElementById("smoke" + i));
 		}
 	},
@@ -216,9 +215,10 @@ export const Smoke = {
 			if (particleImg) {
                 let visible = (this.particles[i].lifetime > 0) ? "visible" : "hidden";
                 particleImg.style.visibility = visible;
-                particleImg.style.width = `${this.particles[i].lifetime * 2}px`;
-                particleEl.style.left = this.particles[i].position.x - this.particles[i].lifetime * 2 / 2 + 'px';
-			    particleEl.style.top = this.particles[i].position.y - this.particles[i].lifetime * 2 / 2 + 'px';
+                const size = this.particles[i].lifetime * 2 * uiScale();
+                particleImg.style.width = `${size}px`;
+                particleEl.style.left = this.particles[i].position.x - size / 2 + 'px';
+			    particleEl.style.top = this.particles[i].position.y - size / 2 + 'px';
             }
 		}
 	}

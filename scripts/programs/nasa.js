@@ -30,10 +30,10 @@ const Nasa = {
             this.engine.render(`<div style="width:100%;display:flex;justify-content:center;align-items:center;overflow:hidden;background:#000;">
                     ${mediaContent}
                 </div>
-                <div style="padding:12px 0;line-height:1.6;">
+                <div style="padding:0.75rem 0;line-height:1.6;">
                     <h2 class="console-accent" style="margin-top:0;">${data.title}</h2>
                     <p style="font-size:0.7rem;">${data.explanation}</p>
-                    <div class="console-dim" style="font-size:0.7rem;margin-top:12px;">Date: ${data.date} ${data.copyright ? `| © ${data.copyright}` : ''}</div>
+                    <div class="console-dim" style="font-size:0.7rem;margin-top:0.75rem;">Date: ${data.date} ${data.copyright ? `| © ${data.copyright}` : ''}</div>
                 </div>`);
         } catch (error) {
             this.engine.render(`<span class="console-error">Error fetching NASA data: ${error.message}</span>`);

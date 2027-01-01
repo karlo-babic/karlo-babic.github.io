@@ -1,4 +1,5 @@
 import { BaseGridSimulation } from './engines/base_grid_simulation.js';
+import { uiScale } from '../utils.js';
 
 // --- Constants for Glider Patterns and Movement ---
 
@@ -421,11 +422,12 @@ class GliderOfLifeProgram extends BaseGridSimulation {
      * Draws the score in the top-right corner.
      */
     drawScore() {
-        this.ctx.font = 'bold 12px "Courier New", Courier, monospace';
+        const s = uiScale();
+        this.ctx.font = `bold ${12 * s}px "Courier New", Courier, monospace`;
         this.ctx.fillStyle = 'white';
         this.ctx.textBaseline = 'top';
         this.ctx.textAlign = 'right';
-        this.ctx.fillText(`Score: ${this.score}`, this.canvas.width - 10, 10);
+        this.ctx.fillText(`Score: ${this.score}`, this.canvas.width - 10 * s, 10 * s);
     }
 
     /**
@@ -436,26 +438,27 @@ class GliderOfLifeProgram extends BaseGridSimulation {
      * @param {string} description - The smaller text below the subtitle.
      */
     drawTextOverlay(offset, title, subtitle, description="") {
+        const s = uiScale();
         const centerX = this.canvas.width / 2;
-        const centerY = this.canvas.height / 2;
+        const centerY = this.canvas.height / 2 + offset * s;
 
         this.ctx.fillStyle = 'white';
         this.ctx.textAlign = 'center';
         this.ctx.textBaseline = 'middle';
 
         // Title text
-        this.ctx.font = 'bold 32px "Courier New", Courier, monospace';
-        this.ctx.fillText(title, centerX, centerY + offset);
+        this.ctx.font = `bold ${32 * s}px "Courier New", Courier, monospace`;
+        this.ctx.fillText(title, centerX, centerY);
 
         // Subtitle text
-        this.ctx.font = '14px "Courier New", Courier, monospace';
-        this.ctx.fillText(subtitle, centerX, centerY + offset + 30);
+        this.ctx.font = `${14 * s}px "Courier New", Courier, monospace`;
+        this.ctx.fillText(subtitle, centerX, centerY + 30 * s);
 
         // --- Description text ---
-        this.ctx.font = '11px "Courier New", Courier, monospace';
-        let y = centerY + offset + 60;
+        this.ctx.font = `${11 * s}px "Courier New", Courier, monospace`;
+        let y = centerY + 60 * s;
         const maxWidth = 50;
-        const lineHeight = 15;
+        const lineHeight = 15 * s;
 
         const words = description.split(' ');
         let line = '';
