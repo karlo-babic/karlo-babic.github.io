@@ -59,57 +59,18 @@
 
         document.addEventListener('DOMContentLoaded', () => {
             userState.init();
-            const urlParams = new URLSearchParams(window.location.search);
-            
-            const programToRun = urlParams.get('run');     // View-only mode
-            const programToStart = urlParams.get('start'); // Interactive mode
-    
-            if (programToRun) {
-                // --- View-Only Logic ---
-                let title = programToRun.charAt(0).toUpperCase() + programToRun.slice(1);
-                if (programToRun === 'read' && urlParams.get('file')) {
-                    title = urlParams.get('file');
-                }
-                document.title = title;
-    
-                const controls = document.getElementById('console-controls');
-                if (controls) controls.style.display = 'none';
-    
-                const args = { positional: [], named: {} };
-                for (const [key, value] of urlParams.entries()) {
-                    if (key !== 'run') {
-                        const numValue = parseFloat(value);
-                        args.named[key] = isNaN(numValue) ? value : numValue;
-                    }
-                }
-                if (programToRun === 'read' && urlParams.has('file')) {
-                    args.positional = [urlParams.get('file')];
-                }
-                
-                Console.windowEl = document.getElementById('console-window');
-                Console.screenEl = document.getElementById('console-screen');
-                Console.loadProgram(programToRun, args);
-    
+            const params = new URLSearchParams(window.location.search);
+            const view = Console.parseUrl(params, 'run');   // ?run=...   view-only
+            const start = Console.parseUrl(params, 'start'); // ?start=... interactive
+
+            if (view) {
+                const { program, args } = view;
+                document.title = args.positional[0] || args.named.file || program[0].toUpperCase() + program.slice(1);
+                document.getElementById('console-controls').style.display = 'none';
+                Console.mount();
+                Console.loadProgram(program, args);
             } else {
-                // --- Interactive Logic ---
-                const initialProgram = programToStart || 'help';
-                let initialArgs = null;
-    
-                if (programToStart) {
-                    initialArgs = { positional: [], named: {} };
-                    for (const [key, value] of urlParams.entries()) {
-                        if (key !== 'start') {
-                            const numValue = parseFloat(value);
-                            initialArgs.named[key] = isNaN(numValue) ? value : numValue;
-                        }
-                    }
-                    if (programToStart === 'read' && urlParams.has('file')) {
-                        initialArgs.positional = [urlParams.get('file')];
-                    }
-                }
-                
-                // Initialize the console once with the program and its arguments.
-                Console.init(initialProgram, initialArgs);
+                Console.init(start?.program, start?.args);
             }
         });
     </script>

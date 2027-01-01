@@ -117,3 +117,16 @@
     margin-top: 0;
     margin-bottom: 0;
 }
+
+/* --- Help documentation (scripts/helpDocs.js) --- */
+.help-text {
+    white-space: pre-wrap; /* help.json is plain text: keep its line breaks and option alignment */
+}
+
+.help-entry {
+    margin-top: 0.3em;
+}
+
+.help-entry > .console-dim {
+    padding-left: 2ch;
+}

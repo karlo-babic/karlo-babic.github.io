@@ -63,7 +63,8 @@ export const Keyboard = {
 
 export const AppEvents = EventBus;
 
-export const isMobile = () => window.matchMedia('(max-width: 768px)').matches;
+// Primary input is a finger: avoid things like auto-focusing inputs, which pop up the keyboard.
+export const isTouchDevice = () => window.matchMedia('(pointer: coarse)').matches;
 
 export function getScreenSize() {
     return {

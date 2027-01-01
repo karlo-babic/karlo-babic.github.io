@@ -1,11 +1,5 @@
 {
-    "_general": "Karlo's Observatory <a href=\"/console\" target=\"_blank\">Console</a>\nType 'help [command]' for more information on a specific command.\n<br>",
-    "_categories": {
-        "Simulations": ["boids", "evoltree", "gameoflife", "gravitysim", "mandelbrot"],
-        "Games": ["bonsai", "glideroflife", "gliderpong", "wordweaver"],
-        "Broadcast": ["fractal", "radio", "stream", "tv"],
-        "Utilities": ["chat", "eliza", "help", "img", "ip", "nasa", "read", "stats", "sun", "txt"]
-    },
+    "_general": "Karlo's Observatory <a href=\"/console\" target=\"_blank\">Console</a>\nType 'help [command]' for more information on a specific command.",
     "help": {
         "description": "Provides help information for console commands.",
         "usage": "help [command]",

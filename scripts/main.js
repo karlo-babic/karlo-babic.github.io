@@ -6,6 +6,7 @@ import { threebodyInit, threebody } from './threebody.js';
 import { paperInit, paper } from './paper.js';
 import { showQuote } from './quotes.js';
 import { Console } from './console.js';
+import { ConsoleHelp } from './consoleHelp.js';
 import { Blackboard } from './blackboard.js';
 import { userState } from './userState.js';
 
@@ -37,43 +38,27 @@ document.addEventListener('DOMContentLoaded', () => {
         })
     );
 
-    // Add event listeners for section titles to load content into the console
-    const sectionTitles = document.querySelectorAll('[data-section-file]');
-    sectionTitles.forEach(title => {
-        title.addEventListener('click', (e) => {
-            e.preventDefault(); 
-            
-            const filename = title.dataset.sectionFile;
-            if (filename) {
-                const commandString = `read ${filename}`;
-                Console.addToHistory(commandString);
-                Console.loadProgram('read', { positional: [filename], named: {} });
-
-                // Scroll the console into view for better user experience
-                const consoleWindow = document.getElementById('console-window');
-                if (consoleWindow) {
-                    consoleWindow.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                }
-            }
-        });
-    });
-
     // --- Initialize all modules ---
     startFuzzyEca();
     Blackboard.init();
     Eye.start();
     
-    // Initialize console, checking for a program specified in the URL,
-    // otherwise defaulting to 'gameoflife'.
-    const urlParams = new URLSearchParams(window.location.search);
-    const runParam = urlParams.get('run');
+    // Start the console with the program in the URL (?run=...), else resume the last session
+    // (if recent), else the default program. The help panel must listen before the first load.
+    ConsoleHelp.init(document.getElementById('console-help'));
 
     const DAY_MS = 24 * 60 * 60 * 1000;
+    const fromUrl = Console.parseUrl(new URLSearchParams(window.location.search), 'run');
     const resumeLastSession = userState.gap !== null && userState.gap < DAY_MS;
+    const lastProgram = resumeLastSession ? userState.get('lastProgram') : null;
 
-    const initialProgram = runParam || (resumeLastSession ? userState.get('lastProgram') : null) || 'gameoflife';
-    const initialArgs = (!runParam && resumeLastSession) ? userState.get('lastProgramArgs') : null;
-    Console.init(initialProgram, initialArgs);
+    if (fromUrl) {
+        Console.init(fromUrl.program, fromUrl.args);
+    } else if (lastProgram) {
+        Console.init(lastProgram, userState.get('lastProgramArgs'));
+    } else {
+        Console.init('gameoflife');
+    }
 
     setTimeout(showQuote, 100);
 

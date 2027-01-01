@@ -1,41 +1,132 @@
-/* css/layout.css - High-level page structure and content block positioning */
+/* css/layout.css - High-level page structure.
 
-/* Container for the main responsive layout */
-.main-layout-container {
-    display: flex;
-    flex-direction: column; /* Mobile-first: stack elements vertically */
-    align-items: center;
-    gap: 2rem;
+   Two layouts, switching at 800px:
+   - wide:   [section links] [console] [help]   console centred on the page, links and help
+             hugging it; the help hides itself when its column gets too narrow.
+   - narrow: links in one horizontally swipeable row, console below, no help. */
+
+/* --- Visibility by layout --- */
+@media (max-width: 799px) { .wide-only   { display: none !important; } }
+@media (min-width: 800px) { .narrow-only { display: none !important; } }
+
+/* --- Main layout: narrow (default) --- */
+.main-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+        "nav"
+        "console";
+    justify-items: center;
+    gap: 1rem;
     padding: 1rem 0;
 }
 
-/* Style for interactive section titles*/
+.section-nav         { grid-area: nav; }
+#console-window      { grid-area: console; }
+.console-help-column { display: none; }
+
+/* --- Section links --- */
+.section-nav {
+    display: flex;
+    gap: 0.5rem;
+}
+
 .section-title {
-    cursor: default;
-    user-select: none; /* Prevents text selection on click */
-    font-size: 1.4em;
-}
-
-.section-trigger {
-    cursor: pointer;
-    display: inline-block;
-}
-
-.section-trigger:hover {
-    text-shadow: 0 0 20px rgba(255, 255, 255, 5);
-}
-
-.content-block {
-    width: 250px; /* Use a fixed width to prevent layout shifts */
-    padding: 1rem 2rem;
-}
-
-.content-block .h2 {
     display: flex;
     align-items: center;
     gap: 0.1em;
+    font-size: 1.4em;
+    cursor: default;
+    user-select: none;
 }
 
+.section-link {
+    color: inherit;
+    text-decoration: none;
+}
+
+.section-link:hover {
+    text-shadow: 0 0 20px rgba(255, 255, 255, 5);
+}
+
+@media (max-width: 799px) {
+    /* One row of pills, swiped sideways; fades out at the edges to hint at more. */
+    .section-nav {
+        justify-self: stretch;
+        overflow-x: auto;
+        scroll-snap-type: x proximity;
+        scrollbar-width: none;
+        padding: 0.25rem 1.5rem;
+        mask-image: linear-gradient(to right, transparent, #000 1.5rem, #000 calc(100% - 1.5rem), transparent);
+    }
+
+    .section-nav::-webkit-scrollbar {
+        display: none;
+    }
+
+    /* Centre the row when it all fits (auto margins collapse to 0 when it overflows). */
+    .section-nav > :first-child { margin-left: auto; }
+    .section-nav > :last-child  { margin-right: auto; }
+
+    .section-title {
+        flex: none;
+        scroll-snap-align: center;
+        font-size: 1em;
+        white-space: nowrap;
+        border: 1px solid rgba(80, 192, 240, 0.4);
+        border-radius: 999px;
+        padding: 0.25em 0.9em;
+    }
+}
+
+/* --- Main layout: wide --- */
+@media (min-width: 800px) {
+    .main-layout {
+        /* Equal flexible side columns keep the console centred; the links' column never
+           shrinks below its content, the help column gives way first. The second row
+           takes any extra height of the links, so the first row is exactly console-tall. */
+        grid-template-columns: minmax(max-content, 1fr) 450px minmax(0, 1fr);
+        grid-template-rows: auto 1fr;
+        grid-template-areas:
+            "nav console help"
+            "nav .       .   ";
+        align-items: start;
+        gap: 0 3rem;
+        padding: 2rem 1rem;
+    }
+
+    .section-nav {
+        justify-self: end;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 1em;
+    }
+
+    #console-window {
+        width: 100%;
+    }
+
+    .console-help-column {
+        display: block;
+        grid-area: help;
+        align-self: stretch;
+        justify-self: start;
+        width: 100%;
+        max-width: 28rem;
+        /* Size containment: the panel never stretches the row, it takes the console's height. */
+        container-type: size;
+    }
+
+    #console-help {
+        box-shadow: 0 0 15px rgba(0, 0, 0, 0.5);
+    }
+
+    @container (width < 14rem) {
+        #console-help { display: none; }
+    }
+}
+
+/* --- Quote --- */
 #quote-container {
     min-width: 95vw;
     max-width: 550px;
@@ -47,47 +138,4 @@
 #quote {
     opacity: 0;
     transition: opacity 0.6s ease-in-out;
-}
-
-/* Styles for the desktop two-column layout */
-@media (min-width: 800px) {
-    .main-layout-container {
-        flex-direction: row;
-        justify-content: center;
-        align-items: flex-start;
-        gap: 4rem;
-        padding: 2rem 1rem;
-    }
-
-    .mobile-about-label {
-        display: none;
-    }
-}
-
-/* Mobile: compact horizontal pill row */
-@media (max-width: 799px) {
-    .content-block {
-        display: flex;
-        flex-direction: row;
-        flex-wrap: wrap;
-        justify-content: center;
-        gap: 0.5rem;
-        width: auto;
-        padding: 0.5rem 1rem;
-    }
-
-    .content-block br {
-        display: none;
-    }
-
-    .content-block .h2.section-title {
-        font-size: 1em;
-        border: 1px solid rgba(80, 192, 240, 0.4);
-        border-radius: 999px;
-        padding: 0.25em 0.9em;
-    }
-
-    .section-trigger[data-section-file="about-me"]:not(.mobile-about-label) {
-        display: none;
-    }
 }

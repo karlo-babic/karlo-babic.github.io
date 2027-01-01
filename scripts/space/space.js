@@ -29,9 +29,9 @@ export function enterSpace() {
     document.getElementById('space-backdrop').style.display = 'block';
 
     // Swap console to a lightweight program and pause the 2D animation loop
-    savedProgram = Console.availablePrograms[Console.currentProgramIndex];
+    savedProgram = Console.currentProgram;
     savedProgramArgs = Console.currentProgramArgs;
-    const screenUrl = Console._buildUrl('start');
+    const screenUrl = Console.buildUrl('start');
     Console.loadProgram('help');
     pauseMain();
 
